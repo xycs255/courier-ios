@@ -1,0 +1,16 @@
+# 高德 iOS SDK：3D 地图、搜索（地理编码、路线、天气）、定位
+platform :ios, '16.0'
+
+target 'iosApp' do
+  pod 'AMap3DMap'
+  pod 'AMapSearch'
+  pod 'AMapLocation'
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |t|
+    t.build_configurations.each do |c|
+      c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
+    end
+  end
+end

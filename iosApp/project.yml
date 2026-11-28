@@ -1,0 +1,75 @@
+# iOS 工程描述（XcodeGen）：在 Mac 上 `cd iosApp && xcodegen && pod install`，然后用 Xcode 打开 iosApp.xcworkspace。
+# 共享代码（sharedUi）在编译前由 Gradle 打成 SharedUi.framework。
+name: iosApp
+options:
+  bundleIdPrefix: com.courier
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    MARKETING_VERSION: "1.18.0"
+    CURRENT_PROJECT_VERSION: "42"
+targets:
+  iosApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: iosApp
+        excludes:
+          - "Info.plist"
+    info:
+      path: iosApp/Info.plist
+      properties:
+        CFBundleDisplayName: 派件助手
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        # Compose Multiplatform 要求（高刷新率屏幕）
+        CADisableMinimumFrameDurationOnPhone: true
+        ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: 扫描面单条码、拍面单识别收件信息、送达时拍照留证
+        NSLocationWhenInUseUsageDescription: 在地图上显示你的位置、规划派送路线、按所在区县显示天气
+        NSPhotoLibraryUsageDescription: 从相册选面单照片识别收件信息
+        # 打开高德地图 App 导航
+        LSApplicationQueriesSchemes: [iosamap]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # 内置的高德 iOS Key（留空：用户在 APP 里自己填）
+        AmapKey: ""
+    settings:
+      base:
+        PRODUCT_NAME: CourierHelper
+        PRODUCT_BUNDLE_IDENTIFIER: com.courier.helper
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: iosApp/iosApp-Bridging-Header.h
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-framework"
+          - "SharedUi"
+        CODE_SIGN_STYLE: Automatic
+      # Gradle 打出来的 SharedUi.framework（静态库，不用嵌入）：按模拟器 / 真机、Debug / Release 找
+      configs:
+        Debug:
+          "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": ["$(inherited)", "$(SRCROOT)/../sharedUi/build/bin/iosSimulatorArm64/debugFramework"]
+          "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": ["$(inherited)", "$(SRCROOT)/../sharedUi/build/bin/iosArm64/debugFramework"]
+        Release:
+          "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": ["$(inherited)", "$(SRCROOT)/../sharedUi/build/bin/iosSimulatorArm64/releaseFramework"]
+          "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": ["$(inherited)", "$(SRCROOT)/../sharedUi/build/bin/iosArm64/releaseFramework"]
+    preBuildScripts:
+      - name: 编译共享代码（Kotlin）
+        basedOnDependencyAnalysis: false
+        script: |
+          # 按 Xcode 当前的目标（模拟器 / 真机）和配置调对应的 Gradle 任务
+          cd "$SRCROOT/.."
+          case "$SDK_NAME" in
+            iphonesimulator*) TARGET=IosSimulatorArm64 ;;
+            *) TARGET=IosArm64 ;;
+          esac
+          if [ "$CONFIGURATION" = "Release" ]; then KIND=Release; else KIND=Debug; fi
+          ./gradlew --no-configuration-cache ":sharedUi:link${KIND}Framework${TARGET}"

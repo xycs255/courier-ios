@@ -1,0 +1,6 @@
+# XcodeGen / CocoaPods 生成的文件
+iosApp.xcodeproj/
+iosApp.xcworkspace/
+Pods/
+Podfile.lock
+build/
