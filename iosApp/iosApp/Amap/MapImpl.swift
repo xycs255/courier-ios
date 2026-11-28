@@ -175,7 +175,7 @@ final class MapImpl: NSObject, AmapMap, MAMapViewDelegate {
     r.strokeColor = line.color
     r.lineWidth = CGFloat(line.width)
     // 虚线：kMALineDashTypeSquare（= 1），Swift 里的枚举名随 SDK 版本不同，按数值取
-    if line.dotted, let dash = MALineDashType(rawValue: 1) { r.lineDashType = dash }
+    if line.dotted { r.lineDashType = MALineDashType(rawValue: 1) }
     return r
   }
 

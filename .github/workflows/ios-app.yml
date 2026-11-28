@@ -59,6 +59,7 @@ jobs:
             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E -A12 "error:|BUILD (SUCCEEDED|FAILED)" || true
           # 链接失败时把缺的符号打出来（ld 的报错不带 error: 前缀）
           grep -E -B2 -A40 "Undefined symbols|ld: (warning: )?(library|framework)|duplicate symbol" build.log | head -250 || true
+          grep -B60 "linker command failed" build.log | grep -v "^    cd \|^    export " | cut -c1-400 | head -120 || true
           # 编出来的 APP 里要有可执行文件（编译失败时 .app 目录也可能在）
           test -f build/Build/Products/${{ matrix.products }}/CourierHelper.app/CourierHelper
       - name: 模拟器里打开并截图
