@@ -501,7 +501,7 @@ private fun WelcomeArt() {
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Text("明天 · 6 件", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF16181D))
           Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color(0xFFE3E6EB))) { Box(Modifier.fillMaxWidth(0.3f).height(5.dp).background(Color(0xFF22A06B))) }
-          listOf("天河北路561号", "东风西路197号", "人民中路555号", "大德路111号").forEachIndexed { i, a ->
+          listOf("天河北路561号", "东风西路197号", "人民北路86号", "文德路52号").forEachIndexed { i, a ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(if (i == 0) Color(0xFFEEF4FF) else Color(0xFFF4F5F7)).padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {

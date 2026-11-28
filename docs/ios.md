@@ -10,7 +10,7 @@
 | 2 | 数据：快件表和常送地址表（Room 多平台版，安卓仍是原来的 courier.db，表结构不变）、设置（安卓 SharedPreferences / iOS NSUserDefaults）、备份恢复和自动快照（okio + kotlinx-serialization，格式和旧版一样） | ✅ 完成；zip 打包解包目前只有安卓版，iOS 的放到第 4 步 |
 | 3 | 界面：全部页面和整体导航搬进共享模块 `sharedUi`（Compose Multiplatform + miuix） | ✅ 完成：首页、登记、扫码（含连续扫码）、详情、路线、地图选点、我的、设置、引导、高德 Key 教程、签收都在共享模块；业务逻辑 CourierCore 已搬；和系统打交道的部分抽成接口由各平台实现：平台动作（提示、分享、拨号、导航、网址、提示音、震动、剪贴板）、平台界面（相机预览扫码、相册选图、扫二维码、权限、备份文件、地图）、定位与路线、面单识别。安卓只剩入口、这些接口的安卓实现、捐赠页和应用内更新 |
 | 4 | iOS 专用部分：按第 3 步的接口给 iOS 写实现（`sharedUi/src/iosMain`） | ✅ Kotlin 部分完成，在 Linux 上按 iOS 编译通过：提示条、分享、拨号、高德导航（App 优先、没装开网页版）、提示音、触感、剪贴板；相机预览扫码和拍照（AVFoundation，系统自带条码识别）、扫二维码、相册选图（PHPicker）、相机 / 定位权限；面单识别（Apple Vision 中文 + 条码，接共享的收件人区域放大再认和阅读顺序）；备份导出 / 恢复（共用 zip，和安卓的备份文件互通）；地图控制器和标记图片（Skia 画，样子同安卓）；定位、路线、距离、天气、地址定位；iOS 入口 `MainViewController(amap)` 和 `IosServices`。高德 iOS SDK 只有原生库，地图 / 搜索 / 定位通过 `AmapBridge` 接口，由第 5 步 iOS 工程里的 Swift 实现。云端识别 iOS 暂不支持（只用本机识别） |
-| 5 | iOS 工程 `iosApp/`（Xcode）：Swift 实现 `AmapBridge`（高德 iOS SDK）、Info.plist（相机 / 定位 / 相册用途说明，`iosamap` 跳转白名单）、共享模块打成 framework；GitHub Actions 编出模拟器版并截图 | 待做 |
+| 5 | iOS 工程 `iosApp/`（Xcode）：Swift 实现 `AmapBridge`（高德 iOS SDK）、Info.plist（相机 / 定位 / 相册用途说明，`iosamap` 跳转白名单）、共享模块打成 framework；GitHub Actions 编出模拟器版并截图 | ✅ 完成：公开仓库 courier-ios 的「iOS 模拟器版」里，真机版（带高德，不签名）编译、链接通过；模拟器版（不带高德）在 iPhone 16 Pro 模拟器里打开引导页正常、没有闪退。地图、定位、相机要在真机上试（需要第 6 步的签名） |
 | 6 | 签名、TestFlight 分发 | 需要苹果开发者账号 |
 
 ## 和安卓版不一样的地方
