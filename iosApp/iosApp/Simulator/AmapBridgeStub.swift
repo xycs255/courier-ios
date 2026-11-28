@@ -45,7 +45,7 @@ final class AmapBridgeImpl: NSObject, AmapBridge {
 
   func startLocationUpdates(onFix: @escaping (KotlinDouble, KotlinDouble, KotlinDouble) -> Void) -> AmapCancellable { NoopCancellable() }
 
-  func newMap() -> AmapMap { StubMap() }
+  func createMap() -> AmapMap { StubMap() }
 }
 
 private final class NoopCancellable: NSObject, AmapCancellable {

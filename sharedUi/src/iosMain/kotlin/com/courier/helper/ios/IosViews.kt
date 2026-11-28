@@ -199,7 +199,7 @@ class IosPlatformViews(private val amap: AmapBridge) : PlatformViews {
 
   @Composable
   override fun Map(modifier: Modifier, onRelease: () -> Unit, onReady: (MapController) -> Unit) {
-    val map = remember { amap.newMap() }
+    val map = remember { amap.createMap() }
     val release by rememberUpdatedState(onRelease)
     val dark = isDark()
     LaunchedEffect(dark) { map.setNight(dark) }

@@ -54,7 +54,7 @@ interface AmapBridge {
   // ---------- 地图 ----------
 
   /** 新建一张地图（MAMapView） */
-  fun newMap(): AmapMap
+  fun createMap(): AmapMap
 }
 
 interface AmapCancellable {

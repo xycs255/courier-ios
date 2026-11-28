@@ -25,10 +25,11 @@ post_integrate do |installer|
   installer.aggregate_targets.each do |agg|
     agg.xcconfigs.each do |config_name, xcconfig|
       xcconfig.attributes['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = ''
-      flags = xcconfig.attributes['OTHER_LDFLAGS'].to_s
-      sim = flags.dup
-      AMAP_FRAMEWORKS.each { |f| sim.gsub!(/-framework "#{f}"/, '') }
-      xcconfig.attributes['OTHER_LDFLAGS[sdk=iphonesimulator*]'] = sim.squeeze(' ').strip
+      # Xcodeproj 把 OTHER_LDFLAGS 拆开存在 other_linker_flags 里（框架、库、其他）：去掉高德的框架后拼回模拟器用的
+      ld = xcconfig.other_linker_flags
+      frameworks = ld[:frameworks].to_a - AMAP_FRAMEWORKS
+      sim = ['$(inherited)'] + ld[:simple].to_a + ld[:libraries].to_a.map { |l| %(-l"#{l}") } + frameworks.map { |f| %(-framework "#{f}") }
+      xcconfig.attributes['OTHER_LDFLAGS[sdk=iphonesimulator*]'] = sim.join(' ')
       xcconfig.save_as(agg.xcconfig_path(config_name))
     end
   end

@@ -235,7 +235,7 @@ final class AmapBridgeImpl: NSObject, AmapBridge {
 
   // MARK: - 地图
 
-  func newMap() -> AmapMap { MapImpl() }
+  func createMap() -> AmapMap { MapImpl() }
 }
 
 /// 一次搜索：高德的结果通过代理回来
