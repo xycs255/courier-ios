@@ -74,6 +74,11 @@ jobs:
           sleep 25
           mkdir -p shots
           xcrun simctl io "$DEV" screenshot shots/01_launch.png
+          # 截图缩小后转成文字打进日志（产物下载有时用不了）
+          sips -Z 700 -s format jpeg -s formatOptions 60 shots/01_launch.png --out shots/01_launch_small.jpg > /dev/null
+          echo "---- SCREENSHOT BASE64 BEGIN"
+          base64 -i shots/01_launch_small.jpg | fold -w 2000
+          echo "---- SCREENSHOT BASE64 END"
           # 还在运行（没有闪退）
           xcrun simctl spawn "$DEV" launchctl list | grep -q com.courier.helper && echo "APP 正在运行" || (echo "APP 已退出（可能闪退）"; exit 1)
       - name: 上传截图和编译日志
