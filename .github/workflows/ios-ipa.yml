@@ -1,0 +1,72 @@
+# 编 iOS 未签名安装包（.ipa，Release），放到 Releases 的「iOS 测试包」里。
+# 用自己的 Apple ID 签名后安装（免费账号 7 天有效），步骤见 docs/ios-install.md。
+# 手动触发（Actions → iOS 测试包 → Run workflow），或推送 ios-v 开头的标签。
+name: iOS 测试包
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["ios-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  ipa:
+    # 只在公开仓库 courier-ios 里跑（私有仓库的 macOS 额度不够）
+    if: github.repository == 'xycs255/courier-ios'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: 共享界面打成 framework（Release）
+        run: ./gradlew --no-configuration-cache :sharedUi:linkReleaseFrameworkIosArm64
+      - name: 生成 Xcode 工程、安装高德 SDK
+        working-directory: iosApp
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          pod install --repo-update
+      - name: 编译（真机，不签名）
+        working-directory: iosApp
+        run: |
+          set -o pipefail
+          xcodebuild -workspace iosApp.xcworkspace -scheme iosApp -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build.log | grep -E -A12 "error:|BUILD (SUCCEEDED|FAILED)" || true
+          test -f build/Build/Products/Release-iphoneos/CourierHelper.app/CourierHelper
+      - name: 打包 .ipa
+        id: pack
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" iosApp/build/Build/Products/Release-iphoneos/CourierHelper.app/Info.plist)
+          name="CourierHelper-iOS-$version-unsigned.ipa"
+          mkdir -p out/Payload
+          cp -R iosApp/build/Build/Products/Release-iphoneos/CourierHelper.app out/Payload/
+          (cd out && zip -qry "$name" Payload)
+          ls -lh "out/$name"
+          echo "file=out/$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: 上传到 Releases「iOS 测试包」
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="未签名的 iOS 安装包（版本 ${{ steps.pack.outputs.version }}，提交 ${GITHUB_SHA::7}）。用自己的 Apple ID 签名后安装，免费账号 7 天有效，到期重新签名即可。步骤见 docs/ios-install.md。"
+          if gh release view ios-test > /dev/null 2>&1; then
+            gh release edit ios-test --notes "$notes"
+            gh release upload ios-test "${{ steps.pack.outputs.file }}" --clobber
+          else
+            gh release create ios-test "${{ steps.pack.outputs.file }}" --title "iOS 测试包" --notes "$notes" --prerelease --target "$GITHUB_SHA"
+          fi
+      - name: 上传编译日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: |
+            out/*.ipa
+            iosApp/build.log
