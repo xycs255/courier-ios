@@ -33,7 +33,9 @@ pod install             # 高德 iOS SDK（AMap3DMap、AMapSearch、AMapLocation
 open iosApp.xcworkspace
 ```
 
-Xcode 编译前会自动运行 Gradle 把 `sharedUi` 打成 `SharedUi.framework`（静态库，按模拟器 / 真机和 Debug / Release 调对应的 link 任务）。Swift 部分只有入口（`iOSApp.swift`）和高德桥接（`AmapBridgeImpl.swift`、`MapImpl.swift`），界面全在共享模块。
+Xcode 编译前会自动运行 Gradle 把 `sharedUi` 打成 `SharedUi.framework`（静态库，按模拟器 / 真机和 Debug / Release 调对应的 link 任务）。Swift 部分只有入口（`iOSApp.swift`）和高德桥接（`Amap/AmapBridgeImpl.swift`、`Amap/MapImpl.swift`），界面全在共享模块。
+
+**模拟器上没有高德地图**：高德 iOS SDK 没有苹果芯片（arm64）模拟器版，Compose Multiplatform 也不再支持 x86_64 模拟器。所以模拟器版不链接高德，换成 `Simulator/AmapBridgeStub.swift`（地图位置显示说明，搜索、定位返回「模拟器上不可用」），用来看界面；地图、定位、路线要在真机上试。按 SDK 自动选文件（`project.yml` 的 `EXCLUDED_SOURCE_FILE_NAMES`，`Podfile` 里去掉模拟器的高德链接）。
 没有 Mac 时用 GitHub Actions 的「iOS 模拟器版」（`.github/workflows/ios-app.yml`，iOS 工程有改动时自动跑，也可以手动触发）编出模拟器版并截图。
 
 ## 没有 Mac 怎么开发

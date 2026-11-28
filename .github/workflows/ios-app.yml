@@ -1,7 +1,8 @@
-# 编出 iOS 模拟器版并截图。私有仓库的 macOS 机器按 10 倍计时，省着用：
+# 编 iOS 版。私有仓库的 macOS 机器按 10 倍计时，省着用：
 # 只在 iOS 工程（iosApp/）或本文件改动时自动跑，其他时候手动触发。
-# 步骤：Gradle 把共享界面打成 SharedUi.framework → XcodeGen 生成 Xcode 工程 → CocoaPods 装高德 SDK
-# → xcodebuild 编模拟器版 → 模拟器里打开 APP 截图。
+# 两台机器同时跑：
+# - 真机版（iphoneos，带高德 SDK）：只编译、不签名，检查高德桥接（Swift）能编过；
+# - 模拟器版（不带高德：高德 iOS SDK 没有苹果芯片模拟器版，换成替代实现）：模拟器里打开 APP 截图。
 name: iOS 模拟器版
 
 on:
@@ -13,6 +14,21 @@ on:
 
 jobs:
   ios-app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: device
+            framework: linkDebugFrameworkIosArm64
+            sdk: iphoneos
+            destination: generic/platform=iOS
+            products: Debug-iphoneos
+          - kind: simulator
+            framework: linkDebugFrameworkIosSimulatorArm64
+            sdk: iphonesimulator
+            destination: generic/platform=iOS Simulator
+            products: Debug-iphonesimulator
+    name: ios-app (${{ matrix.kind }})
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -23,28 +39,31 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
       - name: 共享界面打成 framework（Kotlin/Native）
-        run: ./gradlew --no-configuration-cache :sharedUi:linkDebugFrameworkIosSimulatorArm64
+        run: ./gradlew --no-configuration-cache :sharedUi:${{ matrix.framework }}
       - name: 生成 Xcode 工程、安装高德 SDK
         working-directory: iosApp
         run: |
           brew install xcodegen
           xcodegen generate
           pod install --repo-update
-      - name: 编模拟器版
+          echo "---- APP 用的 CocoaPods 设置（Debug）"
+          grep -E "EXCLUDED_ARCHS|OTHER_LDFLAGS" "Pods/Target Support Files/Pods-iosApp/Pods-iosApp.debug.xcconfig" || true
+      - name: 编译
         working-directory: iosApp
         run: |
           set -o pipefail
           xcodebuild -workspace iosApp.xcworkspace -scheme iosApp -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            -sdk ${{ matrix.sdk }} -destination '${{ matrix.destination }}' -derivedDataPath build \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E -A12 "error:|BUILD (SUCCEEDED|FAILED)" || true
           # 编出来的 APP 里要有可执行文件（编译失败时 .app 目录也可能在）
-          test -f build/Build/Products/Debug-iphonesimulator/CourierHelper.app/CourierHelper
+          test -f build/Build/Products/${{ matrix.products }}/CourierHelper.app/CourierHelper
       - name: 模拟器里打开并截图
+        if: matrix.kind == 'simulator'
         run: |
           DEV=$(xcrun simctl list devices available | grep -m1 -oE "iPhone 1[5-9][^(]*\(([0-9A-F-]+)\)" | grep -oE "[0-9A-F-]{36}")
           echo "模拟器 $DEV"
           xcrun simctl boot "$DEV"
-          xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl bootstatus "$DEV" -b > /dev/null
           xcrun simctl install "$DEV" iosApp/build/Build/Products/Debug-iphonesimulator/CourierHelper.app
           xcrun simctl launch "$DEV" com.courier.helper
           sleep 25
@@ -56,7 +75,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ios-app
+          name: ios-app-${{ matrix.kind }}
           path: |
             shots/
             iosApp/build.log

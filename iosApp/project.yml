@@ -47,6 +47,10 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         SWIFT_OBJC_BRIDGING_HEADER: iosApp/iosApp-Bridging-Header.h
+        # 高德 iOS SDK 没有苹果芯片模拟器版：模拟器上不用高德（Simulator/ 里是替代实现），真机上用 Amap/ 里的真实实现
+        "SWIFT_OBJC_BRIDGING_HEADER[sdk=iphonesimulator*]": ""
+        "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]": [AmapBridgeImpl.swift, MapImpl.swift]
+        "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]": [AmapBridgeStub.swift]
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         OTHER_LDFLAGS:
           - "$(inherited)"

@@ -7,10 +7,29 @@ target 'iosApp' do
   pod 'AMapLocation'
 end
 
+# 高德 SDK 没有苹果芯片模拟器版，它的 podspec 把模拟器的 arm64 排除了（模拟器上就什么都编不出来）。
+# 改成：模拟器上不排除 arm64、也不链接高德（APP 里换成 Simulator/ 下的替代实现），真机上照常链接。
+AMAP_FRAMEWORKS = %w[AMapFoundationKit MAMapKit AMapSearchKit AMapLocationKit]
+
 post_install do |installer|
   installer.pods_project.targets.each do |t|
     t.build_configurations.each do |c|
       c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
+      c.build_settings['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = ''
+    end
+  end
+end
+
+# 改 APP 用的 xcconfig：放在集成之后做，CocoaPods 已经把文件写好
+post_integrate do |installer|
+  installer.aggregate_targets.each do |agg|
+    agg.xcconfigs.each do |config_name, xcconfig|
+      xcconfig.attributes['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = ''
+      flags = xcconfig.attributes['OTHER_LDFLAGS'].to_s
+      sim = flags.dup
+      AMAP_FRAMEWORKS.each { |f| sim.gsub!(/-framework "#{f}"/, '') }
+      xcconfig.attributes['OTHER_LDFLAGS[sdk=iphonesimulator*]'] = sim.squeeze(' ').strip
+      xcconfig.save_as(agg.xcconfig_path(config_name))
     end
   end
 end
