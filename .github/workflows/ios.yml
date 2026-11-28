@@ -14,6 +14,8 @@ on:
 
 jobs:
   ios-tests:
+    # 只在公开仓库 courier-ios 里跑（私有仓库的 macOS 额度不够；iOS 代码用 scripts/export-ios.sh 同步过去）
+    if: github.repository == 'xycs255/courier-ios'
     runs-on: macos-15
     timeout-minutes: 45
     steps:
