@@ -29,7 +29,7 @@ post_integrate do |installer|
       ld = xcconfig.other_linker_flags
       frameworks = ld[:frameworks].to_a - AMAP_FRAMEWORKS
       # 不能写 $(inherited)：同一个文件里条件设置的 $(inherited) 会带上上面不分条件的那一行（含高德框架）
-      sim = ld[:simple].to_a + ld[:libraries].to_a.map { |l| %(-l"#{l}") } + frameworks.map { |f| %(-framework "#{f}") }
+      sim = ld[:simple].to_a.reject { |f| f.include?('inherited') } + ld[:libraries].to_a.map { |l| %(-l"#{l}") } + frameworks.map { |f| %(-framework "#{f}") }
       xcconfig.attributes['OTHER_LDFLAGS[sdk=iphonesimulator*]'] = sim.join(' ')
       xcconfig.save_as(agg.xcconfig_path(config_name))
     end
