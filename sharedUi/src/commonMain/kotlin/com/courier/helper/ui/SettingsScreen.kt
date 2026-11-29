@@ -295,7 +295,7 @@ fun SettingsScreen(nav: NavController, page: SettingsPage) {
           summary = "超过保留天数的记录在每次打开 APP 时自动删除")
       BasicComponent(
           title = "清空全部记录",
-          titleColor = BasicComponentDefaults.titleColor(color = Red),
+          titleColor = BasicComponentDefaults.titleColor(color = toneInk(Tone.DANGER)),
           onClick = { confirmClear = true })
             }
       }
@@ -426,7 +426,7 @@ fun SettingsScreen(nav: NavController, page: SettingsPage) {
             }
           },
           modifier = Modifier.weight(1f),
-          colors = ButtonDefaults.textButtonColors(textColor = Red))
+          colors = ButtonDefaults.textButtonColors(textColor = toneInk(Tone.DANGER)))
     }
   }
 
@@ -444,7 +444,7 @@ fun SettingsScreen(nav: NavController, page: SettingsPage) {
             }
           },
           modifier = Modifier.weight(1f),
-          colors = ButtonDefaults.textButtonColors(textColor = Red))
+          colors = ButtonDefaults.textButtonColors(textColor = toneInk(Tone.DANGER)))
     }
   }
 }

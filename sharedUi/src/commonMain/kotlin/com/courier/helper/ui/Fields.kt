@@ -54,6 +54,9 @@ fun LabeledField(
     singleLine: Boolean = true,
     minLines: Int = 1,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
+    /** 刚被自动填入（点照片文字）：底色闪一下主色，代替只看 toast */
+    highlight: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
   val source = remember { MutableInteractionSource() }
@@ -77,11 +80,14 @@ fun LabeledField(
     focused -> primary
     else -> inkSoft()
   }
-  val fill = when {
-    focused || o -> MiuixTheme.colorScheme.surface
+  // 深色模式聚焦时不变成纯黑（以前像个黑洞），只靠边框表示焦点
+  val base = when {
+    o -> MiuixTheme.colorScheme.surface
     isDark() -> Color(0xFF22262C)
+    focused -> MiuixTheme.colorScheme.surface
     else -> Color(0xFFF4F5F7)
   }
+  val fill by animateColorAsState(if (highlight) androidx.compose.ui.graphics.lerp(base, primary, 0.18f) else base, Motion.standard(), label = "fieldFill")
   val shape = RoundedCornerShape(14.dp)
   Column(modifier) {
     BasicTextField(
@@ -90,6 +96,7 @@ fun LabeledField(
         singleLine = singleLine,
         minLines = minLines,
         keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
         interactionSource = source,
         cursorBrush = SolidColor(primary),
         textStyle = TextStyle(fontSize = 17.sp, color = MiuixTheme.colorScheme.onSurface, lineHeight = 24.sp),

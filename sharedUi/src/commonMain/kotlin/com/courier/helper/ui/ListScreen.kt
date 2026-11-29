@@ -84,6 +84,8 @@ import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.selected
 import androidx.lifecycle.compose.currentStateAsState
 import com.courier.helper.ui.icons.Ic
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -141,6 +143,9 @@ fun ListScreen(
   var searching by rememberSaveable { mutableStateOf(false) }
   var query by rememberSaveable { mutableStateOf("") }
   val results by remember(query) { dao.search("%${query.trim()}%") }.collectAsState(initial = emptyList())
+  // 首页搜索也搜网点查询里的网点（导入了网点表才有）
+  val outletCount by remember { app.db.outlets().observeCount() }.collectAsState(initial = 0)
+  val outletHits = rememberOutletSearch(if (outletCount > 0) query else "")
 
   var crashLog by remember { mutableStateOf(app.readCrashLog()) }
   var showCrash by remember { mutableStateOf(false) }
@@ -299,12 +304,13 @@ fun ListScreen(
             val needSetup = app.prefs.amapKey.isBlank()
             Box(
                 Modifier.padding(start = 4.dp, end = if (glass) 4.dp else 8.dp)
+                    .touchTarget()
                     .pressClick(scaleDown = 0.9f) { safe.navigate(Routes.ME) }
                     .semantics {
                       contentDescription = "我的"
                       if (needSetup) stateDescription = "地图服务未配置"
                     }) {
-                  Avatar(myName, 36.dp)
+                  Avatar(myName, 40.dp)
                   if (needSetup)
                       Box(Modifier.align(Alignment.TopEnd).size(11.dp).clip(CircleShape).background(MiuixTheme.colorScheme.background).padding(2.dp).clip(CircleShape).background(Color(0xFFF04438)))
                 }
@@ -320,7 +326,7 @@ fun ListScreen(
                     TextField(
                         value = query,
                         onValueChange = { query = it },
-                        label = "搜索运单号 / 姓名 / 电话 / 地址",
+                        label = if (outletCount > 0) "搜索快件或网点" else "搜索运单号 / 姓名 / 电话 / 地址",
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                         leadingIcon = { CIcon(Ic.Search, null, size = 20.dp, tint = inkSoft(), modifier = Modifier.padding(start = 14.dp, end = 6.dp)) },
@@ -389,14 +395,20 @@ fun ListScreen(
                   val n = counts.firstOrNull { it.deliveryDate == d }?.n ?: 0
                   DayChip("${Dates.label(d)}${if (n > 0) " · $n" else ""}", selected = d == date) { date = d }
                 }
+                // 选了其他日期：日历按钮显示为选中（玻璃模式用蓝玻璃白图标，一眼看得出）
+                val other = date !in quickDays
+                val calBlue by androidx.compose.animation.core.animateFloatAsState(if (other) 0.92f else 0f, Motion.standard(), label = "calBlue")
                 Box(
-                    Modifier.size(36.dp)
+                    Modifier.touchTarget()
+                        .size(42.dp)
                         .then(
-                            if (glass) Modifier.glassSurface(if (date !in quickDays) GlassKind.LENS else GlassKind.THIN, 18.dp)
-                            else Modifier.clip(CircleShape).background(if (date !in quickDays) selBg() else MiuixTheme.colorScheme.surfaceContainer))
-                        .clickable { showDates = true },
+                            if (glass) Modifier.glassSurface(GlassKind.THIN, 21.dp).background(Color(0xFF1F5FD6).copy(alpha = calBlue), CircleShape)
+                            else Modifier.clip(CircleShape).background(if (other) selBg() else MiuixTheme.colorScheme.surfaceContainer))
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { showDates = true }
+                        .semantics { selected = other },
                     contentAlignment = Alignment.Center) {
-                      CIcon(Ic.Calendar, "选择日期", size = 18.dp, tint = if (date !in quickDays) selFg() else inkSoft(), accent = if (date !in quickDays) selFg() else MiuixTheme.colorScheme.primary)
+                      val fg = if (other) (if (glass) Color.White else selFg()) else inkSoft()
+                      CIcon(Ic.Calendar, "选择日期", size = 20.dp, tint = fg, accent = if (other) fg else MiuixTheme.colorScheme.primary)
                     }
               }
             }
@@ -411,9 +423,34 @@ fun ListScreen(
         overscrollEffect = null,
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
           if (searching) {
-            item(key = "search-count") { Caption(if (query.isBlank()) "输入运单号、姓名、电话后四位或地址" else "找到 ${results.size} 件（所有日期）", Modifier.padding(horizontal = 20.dp)) }
+            val hasOutlets = outletCount > 0
+            item(key = "search-count") {
+              Caption(
+                  if (query.isBlank()) (if (hasOutlets) "输入运单号、姓名、电话后四位、地址，或网点代码 / 名称" else "输入运单号、姓名、电话后四位或地址")
+                  else if (results.isEmpty() && outletHits.second > 0) "没有匹配的快件"
+                  else "找到 ${results.size} 件（所有日期）",
+                  Modifier.padding(horizontal = 20.dp))
+            }
             if (query.isNotBlank())
                 items(results, key = { "s-${it.id}" }) { p -> Box(Modifier.animateItem(placementSpec = Motion.itemPlacement)) { SimpleParcelRow(p, showDate = true) { open(p) } } }
+            // 网点查询里的网点：搜代码、名称、片区、人名都行，点了直接看网点详情
+            if (query.isNotBlank() && outletHits.second > 0) {
+              item(key = "search-outlets") {
+                Column(Modifier.animateItem(placementSpec = Motion.itemPlacement)) {
+                  Caption("网点 · ${outletHits.second} 个", Modifier.padding(start = 20.dp, top = 8.dp, bottom = 6.dp))
+                  Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().cardSurface(radius = 16.dp, glassRadius = 20.dp)) {
+                    outletHits.first.forEachIndexed { i, o ->
+                      if (i > 0) ThinDivider()
+                      OutletItem(o, query) { openOutlet(safe, app, o.code) }
+                    }
+                    if (outletHits.second > outletHits.first.size) {
+                      ThinDivider()
+                      LinkRow("在网点查询里看全部 ${outletHits.second} 个", null, color = brand()) { safe.navigate(Routes.outlets(query.trim())) }
+                    }
+                  }
+                }
+              }
+            }
             return@LazyColumn
           }
 
@@ -504,6 +541,13 @@ fun ListScreen(
           showMore = false
           confirmMove = true
         }
+      }
+      // 阳光下看不清：一键开关户外高对比（以前要进「我的 → 主题设置」）
+      val ui = LocalUiSettings.current
+      val updateUi = LocalUpdateUi.current
+      MenuItem(if (ui.outdoor) "关闭户外高对比" else "打开户外高对比（阳光下更清楚）") {
+        showMore = false
+        updateUi { it.copy(outdoor = !it.outdoor) }
       }
       TextButton(text = "取消", onClick = { showMore = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
     }
@@ -634,15 +678,23 @@ private fun DayChip(text: String, selected: Boolean, onClick: () -> Unit) {
   val bg by animateColorAsState(if (selected) selBg() else MiuixTheme.colorScheme.surfaceContainer, Motion.standard(), label = "chipBg")
   val fg by animateColorAsState(if (selected) selFg() else MiuixTheme.colorScheme.onSurfaceContainer, Motion.standard(), label = "chipFg")
   val glass = glassMode()
+  // 玻璃模式：选中是深蓝底白字（以前只差一点亮度，看不出选了哪天）；
+  // 玻璃种类固定，蓝色作为一层渐显的底色，切换日期时平滑过渡（以前换玻璃种类是跳变）
+  val blueA by androidx.compose.animation.core.animateFloatAsState(if (selected) 0.92f else 0f, Motion.standard(), label = "chipBlue")
+  val glassFg by animateColorAsState(if (selected) Color.White else MiuixTheme.colorScheme.onBackground, Motion.standard(), label = "chipGlassFg")
   Text(
       text,
       fontSize = 15.sp,
       fontWeight = if (selected) (if (glass) FontWeight.Bold else FontWeight.Medium) else FontWeight.Normal,
-      color = if (glass) MiuixTheme.colorScheme.onBackground else fg,
+      color = if (glass) glassFg else fg,
       modifier =
-          Modifier.pressClick(scaleDown = 0.94f, onClick = onClick)
-              .then(if (glass) Modifier.glassSurface(if (selected) GlassKind.LENS else GlassKind.THIN, 18.dp) else Modifier.clip(RoundedCornerShape(18.dp)).background(bg))
-              .padding(horizontal = 16.dp, vertical = 8.dp))
+          Modifier.touchTarget()
+              .semantics { this.selected = selected }
+              .pressClick(scaleDown = 0.94f, onClick = onClick)
+              .then(
+                  if (glass) Modifier.glassSurface(GlassKind.THIN, 21.dp).background(Color(0xFF1F5FD6).copy(alpha = blueA), RoundedCornerShape(21.dp))
+                  else Modifier.clip(RoundedCornerShape(21.dp)).background(bg))
+              .padding(horizontal = 16.dp, vertical = 10.dp))
 }
 
 @Composable
@@ -675,7 +727,7 @@ private fun ProgressCard(
   Column(
       Modifier.padding(horizontal = 12.dp)
           .fillMaxWidth()
-          .then(if (glassMode()) Modifier.glassSurface(GlassKind.REGULAR, 26.dp) else Modifier.clip(RoundedCornerShape(18.dp)).outdoorOutline(RoundedCornerShape(18.dp)).background(MiuixTheme.colorScheme.surfaceContainer))
+          .cardSurface(radius = 18.dp, glassRadius = 26.dp, glass = GlassKind.REGULAR)
           .padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
@@ -720,7 +772,12 @@ private fun FilterChip(text: String, t: Tone, selected: Boolean, onClick: () -> 
       fontSize = 13.sp,
       fontWeight = FontWeight.Medium,
       modifier =
-          Modifier.pressClick(scaleDown = 0.94f, onClick = onClick).clip(RoundedCornerShape(15.dp)).background(b).padding(horizontal = 12.dp, vertical = 6.dp))
+          Modifier.touchTarget()
+              .semantics { this.selected = selected }
+              .pressClick(scaleDown = 0.94f, onClick = onClick)
+              .clip(RoundedCornerShape(18.dp))
+              .background(b)
+              .padding(horizontal = 14.dp, vertical = 9.dp))
 }
 
 @Composable
@@ -826,15 +883,15 @@ private fun SimpleParcelRow(p: Parcel, showDate: Boolean, onClick: () -> Unit) {
       Modifier.padding(horizontal = 12.dp)
           .fillMaxWidth()
           .pressClick(onClick = onClick)
-          .then(if (glassMode()) Modifier.glassSurface(GlassKind.REGULAR, 20.dp) else Modifier.clip(RoundedCornerShape(16.dp)).outdoorOutline(RoundedCornerShape(16.dp)).background(MiuixTheme.colorScheme.surfaceContainer))
+          .cardSurface(radius = 16.dp, glassRadius = 20.dp, glass = GlassKind.REGULAR)
           .padding(14.dp),
       verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(addressTitle(p.address), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
           when {
-            p.delivered -> Text("已送达 ${hm(p.deliveredAt)}" + (p.signType?.let { " · $it" } ?: ""), fontSize = 13.sp, color = Green)
-            p.exception != null -> Text("异常", fontSize = 13.sp, color = Red)
-            else -> Text("待派送", fontSize = 13.sp, color = Amber)
+            p.delivered -> Text("已送达 ${hm(p.deliveredAt)}" + (p.signType?.let { " · $it" } ?: ""), fontSize = 13.sp, color = toneInk(Tone.OK))
+            p.exception != null -> Text("异常", fontSize = 13.sp, color = toneInk(Tone.DANGER))
+            else -> Text("待派送", fontSize = 13.sp, color = toneInk(Tone.WARN))
           }
         }
         Text(
@@ -923,44 +980,57 @@ private fun BottomDock(collapsed: Boolean, backdrop: top.yukonga.miuix.kmp.blur.
   }
 }
 
-/** 液态玻璃底栏（样稿 ⑬）：常规玻璃胶囊 + 蓝色玻璃「扫码登记」；往上滑时收成只有扫码的小胶囊 */
+/**
+ * 液态玻璃底栏（样稿 ⑬）：常规玻璃胶囊 + 蓝色玻璃「扫码登记」；往上滑时收成只有扫码的小胶囊。
+ * 动画只改透明度和缩放（graphicsLayer），两块玻璃本身大小不变：
+ * 以前逐帧改玻璃的尺寸（animateContentSize），每帧都要重画模糊和折射，手机上很卡。
+ */
 @Composable
 private fun GlassDock(collapsed: Boolean, backdrop: top.yukonga.miuix.kmp.blur.LayerBackdrop, onUpload: () -> Unit, onScan: () -> Unit, onRoute: () -> Unit) {
+  val p by androidx.compose.animation.core.animateFloatAsState(
+      if (collapsed) 1f else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 420f), label = "dock")
   androidx.compose.runtime.CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-      Row(
-          Modifier.then(if (collapsed) Modifier else Modifier.fillMaxWidth())
-              .animateContentSize(Motion.settle())
-              .glassSurface(GlassKind.REGULAR, 34.dp)
-              .padding(8.dp),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.animation.AnimatedVisibility(
-                !collapsed,
-                enter = androidx.compose.animation.fadeIn(Motion.standard()) + androidx.compose.animation.expandHorizontally(Motion.settle()),
-                exit = androidx.compose.animation.fadeOut(Motion.standard()) + androidx.compose.animation.shrinkHorizontally(Motion.settle())) {
-                  DockIcon(Ic.Camera, "上传面单", onUpload, plain = true)
+      // 完整底栏：收起时淡出、略缩小；完全收起后不再画（不占绘制）
+      if (p < 0.999f) {
+        Row(
+            Modifier.fillMaxWidth()
+                .graphicsLayer {
+                  alpha = (1f - p * 1.4f).coerceIn(0f, 1f)
+                  val sc = 1f - 0.06f * p
+                  scaleX = sc
+                  scaleY = sc
                 }
-            PrimaryButton(
-                if (collapsed) "扫码" else "扫码登记",
-                onScan,
-                if (collapsed) Modifier.width(132.dp) else Modifier.weight(1f),
-                icon = Ic.Scan,
-                height = 52.dp)
-            androidx.compose.animation.AnimatedVisibility(
-                !collapsed,
-                enter = androidx.compose.animation.fadeIn(Motion.standard()) + androidx.compose.animation.expandHorizontally(Motion.settle()),
-                exit = androidx.compose.animation.fadeOut(Motion.standard()) + androidx.compose.animation.shrinkHorizontally(Motion.settle())) {
-                  // 带字：地图在路径页（首页只是清单）
-                  Column(
-                      Modifier.size(width = 60.dp, height = 52.dp).pressClick(scaleDown = 0.92f, onClick = onRoute).semantics { contentDescription = "路径规划" },
-                      horizontalAlignment = Alignment.CenterHorizontally,
-                      verticalArrangement = Arrangement.Center) {
-                        CIcon(Ic.Route, null, size = 24.dp, tint = MiuixTheme.colorScheme.onSurface, accent = MiuixTheme.colorScheme.primary)
-                        Text("路线", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurface)
-                      }
+                .glassSurface(GlassKind.REGULAR, 34.dp)
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+              DockIcon(Ic.Camera, "上传面单", { if (!collapsed) onUpload() }, plain = true)
+              PrimaryButton("扫码登记", { if (!collapsed) onScan() }, Modifier.weight(1f), icon = Ic.Scan, height = 52.dp)
+              // 带字：地图在路径页（首页只是清单）
+              Column(
+                  Modifier.size(width = 60.dp, height = 52.dp).pressClick(scaleDown = 0.92f) { if (!collapsed) onRoute() }.semantics { contentDescription = "路径规划" },
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.Center) {
+                    CIcon(Ic.Route, null, size = 24.dp, tint = MiuixTheme.colorScheme.onSurface, accent = MiuixTheme.colorScheme.primary)
+                    Text("路线", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurface)
+                  }
+            }
+      }
+      // 收起后的小胶囊：从略小淡入
+      if (p > 0.001f) {
+        Box(
+            Modifier.graphicsLayer {
+                  alpha = ((p - 0.25f) / 0.75f).coerceIn(0f, 1f)
+                  val sc = 0.9f + 0.1f * p
+                  scaleX = sc
+                  scaleY = sc
                 }
-          }
+                .glassSurface(GlassKind.REGULAR, 34.dp)
+                .padding(8.dp)) {
+              PrimaryButton("扫码", { if (collapsed) onScan() }, Modifier.width(132.dp), icon = Ic.Scan, height = 52.dp)
+            }
+      }
     }
   }
 }

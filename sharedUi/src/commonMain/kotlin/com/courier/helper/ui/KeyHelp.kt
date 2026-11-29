@@ -180,16 +180,16 @@ fun KeyEditor(status: KeyStatus, onStatus: (KeyStatus) -> Unit, modifier: Modifi
         trailing = {
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.clip(RoundedCornerShape(18.dp)).background(softFill()).clickable {
+                Modifier.touchTarget().clip(RoundedCornerShape(20.dp)).background(softFill()).clickable {
                   val k = clipboardKey(cb)
                   if (k == null) pf.toast("剪贴板里没有 Key") else check(k)
-                }.padding(horizontal = 10.dp, vertical = 8.dp),
+                }.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                   CIcon(Ic.Paste, null, size = 16.dp)
                   Text(" 粘贴", fontSize = 13.sp)
                 }
             Box(
-                Modifier.size(36.dp).clip(CircleShape).background(softFill()).clickable { askCamera() }.semantics { contentDescription = "扫同事的二维码" },
+                Modifier.touchTarget().size(40.dp).clip(CircleShape).background(softFill()).clickable { askCamera() }.semantics { contentDescription = "扫同事的二维码" },
                 contentAlignment = Alignment.Center) { CIcon(Ic.Scan, null, size = 18.dp) }
           }
         })

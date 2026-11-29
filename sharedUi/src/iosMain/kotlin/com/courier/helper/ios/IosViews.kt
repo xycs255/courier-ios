@@ -60,9 +60,11 @@ import platform.PhotosUI.PHPickerViewControllerDelegateProtocol
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
+import platform.UniformTypeIdentifiers.UTType
 import platform.UniformTypeIdentifiers.UTTypeData
 import platform.UniformTypeIdentifiers.UTTypeImage
 import platform.UniformTypeIdentifiers.UTTypeJSON
+import platform.UniformTypeIdentifiers.UTTypeSpreadsheet
 import platform.UniformTypeIdentifiers.UTTypeZIP
 import platform.darwin.NSObject
 
@@ -223,6 +225,32 @@ class IosPlatformViews(private val amap: AmapBridge) : PlatformViews {
       onReady: (CameraControl) -> Unit,
       onError: (String) -> Unit,
   ) = IosCameraPreview(modifier, scanBarcodes, paused, onFrame, onReady, onError)
+
+  @Composable
+  override fun rememberSpreadsheetPicker(onResult: (Result<Pair<String, ByteArray>>) -> Unit): () -> Unit {
+    val scope = rememberCoroutineScope()
+    val result by rememberUpdatedState(onResult)
+    val holder = remember { arrayOfNulls<DocDelegate>(1) }
+    return {
+      val d = DocDelegate { url ->
+        if (url != null)
+            scope.launch {
+              result(
+                  runCatching {
+                    withContext(Dispatchers.Default) {
+                      val data = NSData.dataWithContentsOfURL(url) ?: throw IllegalArgumentException("读不出这个文件")
+                      (url.lastPathComponent ?: "表格.xlsx") to data.toByteArray()
+                    }
+                  })
+            }
+      }
+      holder[0] = d
+      val types = listOfNotNull(UTType.typeWithFilenameExtension("xlsx"), UTTypeSpreadsheet, UTTypeZIP, UTTypeData)
+      val picker = UIDocumentPickerViewController(forOpeningContentTypes = types, asCopy = true)
+      picker.delegate = d
+      present(picker)
+    }
+  }
 
   @Composable
   override fun rememberImagePicker(onResult: (String?) -> Unit): () -> Unit {

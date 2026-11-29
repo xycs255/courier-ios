@@ -144,9 +144,11 @@ object LabelPipeline {
   /**
    * 整张识别 → 找收件人区域 → 放大再识别 → 合并 → 排阅读顺序。
    * @param refine false 时只做第一遍（评测对比用）
+   * @param onlyLabel 只留面单上的字（去掉快递袋上的印刷字、手写、相机水印，见 [LabelRegion]）
    */
-  fun recognize(engine: OcrEngine, img: PpImage, refine: Boolean = true): List<OcrLine> {
-    val first = ReadingOrder.order(engine.recognize(img))
+  fun recognize(engine: OcrEngine, img: PpImage, refine: Boolean = true, onlyLabel: Boolean = true): List<OcrLine> {
+    val all = ReadingOrder.order(engine.recognize(img))
+    val first = if (onlyLabel) LabelRegion.keep(all, img.width, img.height) else all
     if (!refine) return first
     val region = ReceiverRefine.region(first, img.width, img.height) ?: return first
     val inside = first.filter { region.contains(it.centerX, it.centerY) }

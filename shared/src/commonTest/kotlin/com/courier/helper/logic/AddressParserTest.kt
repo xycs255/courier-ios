@@ -47,7 +47,7 @@ class JdWaybillTest {
   // 京东面单 OCR 结果（按阅读顺序），来自实拍面单
   private val jdLines =
       listOf(
-          "JD0162495536702-1-1-",
+          "JD0123456789012-1-1-",
           "半 电 众",
           "广州九龙接货仓",
           "佛山南海散货分拣中心",
@@ -58,10 +58,10 @@ class JdWaybillTest {
           "在线支付",
           "10月22日 15:00-21:00送达",
           "10月22日 08:26 广州 188号库-在线支付 SF019线",
-          "广东佛山市禅城区石湾镇街道永联超市(河",
-          "南西街店)到了打电话给我就可以了",
-          "泰^_^156^_^3770",
-          "JD0162495536702",
+          "广东佛山市禅城区石湾镇街道示例超市(河",
+          "西街店)到了打电话给我就可以了",
+          "泰^_^156^_^1234",
+          "JD0123456789012",
           "客服电话：950616",
       )
 
@@ -70,29 +70,29 @@ class JdWaybillTest {
     assertEquals(
         Contact(
             name = "泰",
-            phone = "156****3770",
-            address = "广东佛山市禅城区石湾镇街道永联超市(河南西街店)",
+            phone = "156****1234",
+            address = "广东佛山市禅城区石湾镇街道示例超市(河西街店)",
             remark = "到了打电话给我就可以了"),
         AddressParser.fromOcr(jdLines))
   }
 
   @Test
   fun jdMaskedOcrVariants() {
-    assertEquals("156****3770", AddressParser.parse("泰^-^156^-^3770").phone)
-    assertEquals("156****3770", AddressParser.parse("泰 ^ ^ 156 ^_^ 3770").phone)
+    assertEquals("156****1234", AddressParser.parse("泰^-^156^-^1234").phone)
+    assertEquals("156****1234", AddressParser.parse("泰 ^ ^ 156 ^_^ 1234").phone)
   }
 
   @Test
   fun phoneNotTakenFromWaybill() {
-    val c = AddressParser.fromOcr(listOf("JD0162495536702-1-1-", "广东佛山市禅城区某路1号"))
+    val c = AddressParser.fromOcr(listOf("JD0123456789012-1-1-", "广东佛山市禅城区某路1号"))
     assertEquals("", c.phone)
     assertEquals("广东佛山市禅城区某路1号", c.address)
   }
 
   @Test
   fun waybillNormalize() {
-    assertEquals("JD0162495536702-1-1", AddressParser.normalizeWaybill("JD0162495536702-1-1-"))
-    assertEquals("JD0162495536702-1-1", AddressParser.findWaybill("x JD0162495536702-1-1- y"))
+    assertEquals("JD0123456789012-1-1", AddressParser.normalizeWaybill("JD0123456789012-1-1-"))
+    assertEquals("JD0123456789012-1-1", AddressParser.findWaybill("x JD0123456789012-1-1- y"))
   }
 
   @Test

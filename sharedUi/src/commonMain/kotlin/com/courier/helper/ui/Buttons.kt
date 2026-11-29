@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -225,7 +226,7 @@ fun MapFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     active: Boolean = false,
-    size: Dp = 44.dp,
+    size: Dp = 48.dp,
 ) {
   val (source, _, scale) = rememberPress(true, 0.92f)
   val bg by animateColorAsState(if (active) brand() else surface(), Motion.standard(), label = "fabBg")
@@ -248,8 +249,8 @@ fun MapPill(icon: CourierIcon, text: String, onClick: () -> Unit, modifier: Modi
       modifier
           .pressable(source, scale, true, onClick = onClick)
           .surfaceOr(GlassKind.REGULAR, 22.dp) { shadow(4.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).outdoorOutline(RoundedCornerShape(14.dp)).background(surface()) }
-          .height(44.dp)
-          .padding(horizontal = 12.dp),
+          .height(48.dp)
+          .padding(horizontal = 14.dp),
       verticalAlignment = Alignment.CenterVertically) {
         CIcon(icon, null, size = 20.dp, tint = ink(), accent = brand())
         Text(text, fontSize = 14.sp, modifier = Modifier.padding(start = 6.dp))
@@ -317,7 +318,8 @@ fun ToolKey(
           .padding(horizontal = 6.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center) {
-        CIcon(icon, label, size = 22.dp, tint = fgc, accent = acc)
+        // 下面已经写了文字：图标不再带说明，读屏不会念两遍
+        CIcon(icon, null, size = 22.dp, tint = fgc, accent = acc)
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = fgc, maxLines = 1)
       }
 }
@@ -374,7 +376,8 @@ fun CheckRow(text: String, checked: Boolean, onToggle: () -> Unit, modifier: Mod
   Row(
       modifier
           .fillMaxWidth()
-          .semantics { this.selected = checked }
+          // 读屏念出「已勾选 / 未勾选」
+          .semantics { toggleableState = if (checked) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off }
           .pressable(source, scale, true, Role.Checkbox) {
             haptic.performHapticFeedback(if (checked) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
             onToggle()

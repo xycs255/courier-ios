@@ -16,7 +16,7 @@ class PlaceMatchTest {
     assertEquals("金沙众创中心", PlaceMatch.landmarkOf("广州市白云区环洲二路160号金沙众创中心(食唯鲜广州分公司)"))
     // 只有路名门牌：没有楼宇名
     assertNull(PlaceMatch.landmarkOf("广东省广州市天河区天河北路561号二层"))
-    assertNull(PlaceMatch.landmarkOf("广州市越秀区东风西路197号"))
+    assertNull(PlaceMatch.landmarkOf("广州市越秀区中山五路88号"))
   }
 
   @Test

@@ -106,6 +106,22 @@ suspend fun signParcels(db: AppDatabase, ids: List<Long>, type: String, note: St
   old.filter { it !in paths }.forEach { runCatching { fs.delete(it.toPath(), mustExist = false) } }
 }
 
+/** 和 [p] 同一次签收的件（同一天、送达时间相同；一次签收的件送达时间一样），包括 [p] 自己 */
+fun signedTogether(p: Parcel, sameDay: List<Parcel>): List<Parcel> =
+    if (!p.delivered || p.deliveredAt == null) listOf(p)
+    else listOf(p) + sameDay.filter { it.id != p.id && it.delivered && it.deliveredAt == p.deliveredAt }
+
+/** 撤销这一站的送达：同一次签收的件一起撤销（和路线页一致），返回撤销的件数 */
+suspend fun undoStop(app: AppServices, p: Parcel): Int {
+  val dao = app.db.parcels()
+  val cur = dao.get(p.id) ?: return 0
+  if (!cur.delivered) return 0
+  val ids = signedTogether(cur, dao.byDate(cur.deliveryDate)).map { it.id }
+  app.db.inTransaction { ids.forEach { dao.undoDelivered(it) } }
+  ids.forEach { app.core.verifyLater(it) }
+  return ids.size
+}
+
 /**
  * 签收页：核对送达地址（离送货地的距离、与面单一致的确认），选签收方式，拍照后才算送达。
  * [distance] 为当前位置到送货地的直线距离（米），没有定位时为 null。
@@ -115,12 +131,13 @@ fun SignOffDialog(show: Boolean, parcels: List<Parcel>, distance: Double?, onDis
   var type by remember { mutableStateOf<String?>(null) }
   var note by remember { mutableStateOf("") }
   var checked by remember { mutableStateOf(false) }
-  // 每次打开都重新选、重新确认
+  val prefs = services().prefs
+  // 每次打开：默认选上次用的签收方式；人就在送货地附近（100 米内）时自动勾选核对，没定位或离得远才要手动勾
   LaunchedEffect(show) {
     if (show) {
-      type = null
+      type = prefs.lastSignType.takeIf { it in SIGN_TYPES }
       note = ""
-      checked = false
+      checked = distance != null && distance <= SIGN_NEAR_METERS
     }
   }
   val first = parcels.firstOrNull()
@@ -184,7 +201,12 @@ fun SignOffDialog(show: Boolean, parcels: List<Parcel>, distance: Double?, onDis
       val ready = type != null && checked
       PrimaryButton(
           "拍照签收",
-          onClick = { type?.let { onTakePhoto(it, note) } },
+          onClick = {
+            type?.let {
+              prefs.lastSignType = it
+              onTakePhoto(it, note)
+            }
+          },
           modifier = Modifier.fillMaxWidth(),
           icon = Ic.Camera,
           color = StopGreen,

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.courier.helper.logic.AddressParser
 import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.foundation.horizontalScroll
 
 /** 核对卡片里可以「点照片文字填入」的字段 */
 enum class LabelField(val label: String, val color: Color) {
@@ -111,7 +112,8 @@ private fun roleColor(r: BoxRole) =
       BoxRole.RECIPIENT -> LabelField.NAME.color
       BoxRole.ADDRESS -> LabelField.ADDRESS.color
       BoxRole.SENDER -> Color(0xFF9097A3)
-      BoxRole.OTHER -> Color.White.copy(alpha = 0.55f)
+      // 没归类的行：深色虚线（白底面单上也看得见，常常正是要点来补地址的那行）
+      BoxRole.OTHER -> Color(0xFF434A55).copy(alpha = 0.75f)
     }
 
 /**
@@ -140,21 +142,24 @@ fun LabelPhoto(
           Modifier.fillMaxSize().pointerInput(boxes) {
             detectTapGestures { pos ->
               val r = fitRect(size.width.toFloat(), size.height.toFloat(), img.width.toFloat(), img.height.toFloat())
-              val nx = (pos.x - r[0]) / r[2]
-              val ny = (pos.y - r[1]) / r[3]
-              val pad = 8f / r[2]
+              // 点在框里：取最小的框；没点中：取 16dp 以内最近的框（字行只有 10~15dp 高，戴手套很难正好点中）
+              val reach = 16.dp.toPx()
+              fun rect(b: FloatArray) =
+                  floatArrayOf(
+                      r[0] + minOf(b[0], b[2], b[4], b[6]) * r[2],
+                      r[1] + minOf(b[1], b[3], b[5], b[7]) * r[3],
+                      r[0] + maxOf(b[0], b[2], b[4], b[6]) * r[2],
+                      r[1] + maxOf(b[1], b[3], b[5], b[7]) * r[3])
+              fun dist(q: FloatArray): Float {
+                val dx = maxOf(q[0] - pos.x, 0f, pos.x - q[2])
+                val dy = maxOf(q[1] - pos.y, 0f, pos.y - q[3])
+                return kotlin.math.sqrt(dx * dx + dy * dy)
+              }
+              val rects = boxes.map(::rect)
+              val inside = rects.indices.filter { dist(rects[it]) == 0f }
               val hit =
-                  boxes.indices
-                      .filter { i ->
-                        val b = boxes[i]
-                        val xs = floatArrayOf(b[0], b[2], b[4], b[6])
-                        val ys = floatArrayOf(b[1], b[3], b[5], b[7])
-                        nx in (xs.min() - pad)..(xs.max() + pad) && ny in (ys.min() - pad)..(ys.max() + pad)
-                      }
-                      .minByOrNull { i ->
-                        val b = boxes[i]
-                        (maxOf(b[0], b[2], b[4], b[6]) - minOf(b[0], b[2], b[4], b[6])) * (maxOf(b[1], b[3], b[5], b[7]) - minOf(b[1], b[3], b[5], b[7]))
-                      }
+                  if (inside.isNotEmpty()) inside.minByOrNull { (rects[it][2] - rects[it][0]) * (rects[it][3] - rects[it][1]) }
+                  else rects.indices.filter { dist(rects[it]) <= reach }.minByOrNull { dist(rects[it]) }
               hit?.let(onTap)
             }
           }) {
@@ -175,8 +180,8 @@ fun LabelPhoto(
                   c,
                   style =
                       Stroke(
-                          width = if (role == BoxRole.OTHER) 1.5f else 2.dp.toPx(),
-                          pathEffect = if (role == BoxRole.SENDER) PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) else null))
+                          width = if (role == BoxRole.OTHER) 1.5.dp.toPx() else 2.dp.toPx(),
+                          pathEffect = if (role == BoxRole.SENDER || role == BoxRole.OTHER) PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) else null))
             }
           }
     }
@@ -194,19 +199,21 @@ private fun fitRect(cw: Float, ch: Float, iw: Float, ih: Float): FloatArray {
 /** 选择「点照片文字」填入哪个字段 */
 @Composable
 fun LabelFieldChips(selected: LabelField, onSelect: (LabelField) -> Unit, modifier: Modifier = Modifier) {
-  Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+  // 能横向滑动：大字号时「备注」不会被挤出去
+  Row(modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
     LabelField.entries.forEach { f ->
       val on = f == selected
       val bg by androidx.compose.animation.animateColorAsState(if (on) f.color else f.color.copy(alpha = 0.12f), Motion.standard(), label = "fieldChip")
       Row(
-          Modifier.pressClick(scaleDown = 0.94f) { onSelect(f) }
+          Modifier.touchTarget()
+              .pressClick(scaleDown = 0.94f) { onSelect(f) }
               .semantics {
                 contentDescription = "填入${f.label}"
                 this.selected = on
               }
-              .clip(RoundedCornerShape(16.dp))
+              .clip(RoundedCornerShape(20.dp))
               .background(bg)
-              .padding(horizontal = 10.dp, vertical = 6.dp),
+              .padding(horizontal = 12.dp, vertical = 11.dp),
           verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.padding(end = 4.dp).size(8.dp).clip(CircleShape).background(if (on) Color.White else f.color))
             Text(f.label, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) Color.White else f.color)

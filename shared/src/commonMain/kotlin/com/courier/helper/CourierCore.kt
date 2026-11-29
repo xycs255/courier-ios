@@ -44,6 +44,9 @@ class CourierCore(
     private val regeo: suspend (GeoPoint) -> Regeo,
     private val fs: FileSystem = FileSystem.SYSTEM,
 ) {
+  /** 网点查询的数据（从网点汇总表导入） */
+  val outlets = com.courier.helper.data.OutletStore(db)
+
   // ---------- 启动 ----------
 
   /**

@@ -1,6 +1,7 @@
 package com.courier.helper.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -63,6 +64,8 @@ fun ListPage(
     state: LazyListState = rememberLazyListState(),
     /** 大屏：放在列表左边的一栏（如登记核对时的面单照片，样稿 ㉙） */
     side: (@Composable () -> Unit)? = null,
+    /** 底栏跟着键盘抬起（登记页：打字时保存按钮不被键盘挡住） */
+    barAboveKeyboard: Boolean = false,
     content: LazyListScope.() -> Unit,
 ) {
   val behavior = MiuixScrollBehavior()
@@ -90,7 +93,8 @@ fun ListPage(
           )
         },
         bottomBar = {
-          if (inset > 0.dp) Box(Modifier.fillMaxWidth().barSurface().padding(horizontal = inset)) { bottomBar() } else bottomBar()
+          val kb = if (barAboveKeyboard) Modifier.imePadding() else Modifier
+          if (inset > 0.dp) Box(Modifier.fillMaxWidth().barSurface().padding(horizontal = inset).then(kb)) { bottomBar() } else Box(kb) { bottomBar() }
         },
     ) { pad ->
       Box(
@@ -103,7 +107,8 @@ fun ListPage(
                   state = state,
                   modifier =
                       m.fillMaxHeight()
-                          .imePadding()
+                          // 底栏已经跟着键盘抬起时，列表不再重复留键盘的高度
+                          .then(if (barAboveKeyboard) Modifier else Modifier.imePadding())
                           .scrollEndHaptic()
                           .overScrollVertical()
                           .nestedScroll(behavior.nestedScrollConnection),
@@ -143,10 +148,12 @@ fun LazyListScope.section(
     key: String? = null,
     /** 放输入框、文字时用 12dp 内边距；放设置项（自带边距）时用 0 */
     padded: Boolean = false,
+    /** 上面的卡片出现 / 消失时，这张卡片平滑挪过去（需要 [key]） */
+    animate: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
   item(key = key) {
-    Column {
+    Column(if (animate && key != null) Modifier.animateItem(fadeInSpec = androidx.compose.animation.core.tween(200), placementSpec = Motion.itemPlacement, fadeOutSpec = androidx.compose.animation.core.tween(140)) else Modifier) {
       if (title != null) SmallTitle(text = title)
       if (glassMode()) {
         Column(
@@ -157,8 +164,9 @@ fun LazyListScope.section(
                 .padding(if (padded) 12.dp else 0.dp),
             content = content)
       } else {
+        // 户外高对比：白卡贴白底，加黑边才分得清
         Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp).outdoorOutline(RoundedCornerShape(16.dp)),
             insideMargin = PaddingValues(if (padded) 12.dp else 0.dp),
             content = content)
       }
@@ -178,11 +186,12 @@ fun Pill(text: String, color: Color, modifier: Modifier = Modifier) {
           modifier.background(color.copy(alpha = 0.14f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp))
 }
 
-fun checkLabel(status: Int): Pair<String, Color>? =
+/** 后台核对结果的文字和语义色（颜色用 [toneInk] 取，深色 / 户外模式下也够清楚） */
+fun checkLabel(status: Int): Pair<String, Tone>? =
     when (status) {
-      CheckStatus.OK -> "核对通过" to Green
-      CheckStatus.WARN -> "需留意" to Amber
-      CheckStatus.ERROR -> "核对异常" to Red
+      CheckStatus.OK -> "核对通过" to Tone.OK
+      CheckStatus.WARN -> "需留意" to Tone.WARN
+      CheckStatus.ERROR -> "核对异常" to Tone.DANGER
       else -> null
     }
 
@@ -200,3 +209,15 @@ fun rescheduleRemark(remark: String, from: String): String {
 fun Caption(text: String, modifier: Modifier = Modifier, color: Color = MiuixTheme.colorScheme.onSurfaceVariantSummary) {
   Text(text, color = color, fontSize = 13.sp, modifier = modifier)
 }
+
+/**
+ * 卡片底面（各页统一）：液态玻璃时画 [glass] 玻璃（圆角 [glassRadius]），否则实色卡片（圆角 [radius]）；
+ * 户外高对比时加黑边（白卡贴白底也分得清）。以前每页各写一遍，圆角和户外描边常常漏掉。
+ */
+@Composable
+fun Modifier.cardSurface(radius: androidx.compose.ui.unit.Dp = 18.dp, glassRadius: androidx.compose.ui.unit.Dp = radius + 4.dp, glass: GlassKind = GlassKind.REGULAR): Modifier =
+    if (glassMode()) this.glassSurface(glass, glassRadius)
+    else {
+      val shape = RoundedCornerShape(radius)
+      this.clip(shape).outdoorOutline(shape).background(MiuixTheme.colorScheme.surfaceContainer)
+    }

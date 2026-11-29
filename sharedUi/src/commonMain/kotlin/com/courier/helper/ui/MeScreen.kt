@@ -121,6 +121,7 @@ fun MeScreen(nav: NavController) {
   val provider = remember(resumed) { prefs.cloudProvider }
   val usage = remember(resumed) { prefs.cloudUsageThisMonth }
   val days = remember(resumed) { prefs.retentionDays }
+  val outletCount by remember { app.db.outlets().observeCount() }.collectAsState(initial = 0)
 
   ListPage(title = "我的", onBack = { safe.back() }) {
     // ---------- 个人卡片 ----------
@@ -128,7 +129,7 @@ fun MeScreen(nav: NavController) {
       Column(
           Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
               .fillMaxWidth()
-              .then(if (glassMode()) Modifier.glassSurface(GlassKind.REGULAR, 26.dp) else Modifier.clip(RoundedCornerShape(20.dp)).background(MiuixTheme.colorScheme.surfaceContainer))) {
+              .cardSurface(radius = 20.dp, glassRadius = 26.dp, glass = GlassKind.REGULAR)) {
             Row(
                 Modifier.fillMaxWidth()
                     .pressClick(scaleDown = 0.98f) { showEdit = true }
@@ -185,6 +186,15 @@ fun MeScreen(nav: NavController) {
           summaryColor = if (keyOk) null else toneInk(Tone.DANGER),
           alert = !keyOk,
           onClick = { safe.navigate(Routes.settings(SettingsPage.MAP)) })
+    }
+
+    group("工具", "tools") {
+      SettingRow(
+          Ic.Search,
+          TileBlue,
+          "网点查询",
+          outletCount.let { if (it > 0) "$it 个网点 · 代码、归属、片区、负责人" else "导入网点汇总表（xlsx）后按代码、名称、人名查网点" },
+          onClick = { safe.navigate(Routes.outlets()) })
     }
 
     group("面单", "ocr") {
@@ -292,7 +302,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.group(title: String, key: Str
           Modifier.padding(horizontal = 12.dp)
               .padding(bottom = 6.dp)
               .fillMaxWidth()
-              .then(if (glassMode()) Modifier.glassSurface(GlassKind.REGULAR, 22.dp) else Modifier.clip(RoundedCornerShape(18.dp)).background(MiuixTheme.colorScheme.surfaceContainer))) {
+              .cardSurface(radius = 18.dp, glassRadius = 22.dp, glass = GlassKind.REGULAR)) {
             content()
           }
     }

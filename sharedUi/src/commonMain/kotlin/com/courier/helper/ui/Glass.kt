@@ -10,6 +10,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -130,12 +132,12 @@ fun Modifier.glassSurface(kind: GlassKind, shape: GlassShape, dark: Boolean = is
   val backdrop = LocalGlassBackdrop.current
   // 大面板不折射（看起来扭曲），小块折射 + 光照
   val shading = kind != GlassKind.THICK && kind != GlassKind.THIN
-  // 浅色模式下光照会把着色玻璃提得很亮：垫一层颜色，保证白字对比度（户外也看得清）
+  // 浅色模式下光照会把着色玻璃提得很亮：垫一层较深、较实的颜色，白字对比度 ≥ 4.5:1（阳光下也看得清）
   val underlay =
       when {
         dark -> null
-        kind == GlassKind.BLUE -> Color(0xFF2F6FEB).copy(alpha = 0.62f)
-        kind == GlassKind.GREEN -> Color(0xFF1A7F52).copy(alpha = 0.66f)
+        kind == GlassKind.BLUE -> Color(0xFF1F5FD6).copy(alpha = 0.92f)
+        kind == GlassKind.GREEN -> Color(0xFF15724A).copy(alpha = 0.92f)
         else -> null
       }
   return this.glassPanel(
@@ -153,7 +155,11 @@ fun Modifier.glassSurface(kind: GlassKind, shape: GlassShape, dark: Boolean = is
 @Composable
 fun Modifier.glassSurface(kind: GlassKind, radius: Dp, dark: Boolean = isDark(), shadow: Boolean = kind != GlassKind.THICK): Modifier {
   val shape = remember(radius) { GlassShape(radius) }
-  return glassSurface(kind, shape, dark, shadow)
+  // 模糊背景按圆角裁掉：不然胶囊四角外会露出一块方形的模糊（手机上也看得到）；
+  // 投影画在裁剪之外（先画投影、再裁剪玻璃本身）
+  val clipShape = remember(radius) { RoundedCornerShape(radius) }
+  val outer = if (shadow) Modifier.shadow(6.dp, clipShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.16f)) else Modifier
+  return this.then(outer).clip(clipShape).glassSurface(kind, shape, dark, shadow = false)
 }
 
 /** 按钮颜色对应的着色玻璃：绿色→绿玻璃，其余→蓝玻璃 */

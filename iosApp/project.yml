@@ -7,8 +7,8 @@ options:
     iOS: "16.0"
 settings:
   base:
-    MARKETING_VERSION: "1.18.0"
-    CURRENT_PROJECT_VERSION: "42"
+    MARKETING_VERSION: "1.20.0"
+    CURRENT_PROJECT_VERSION: "53"
 targets:
   iosApp:
     type: application
@@ -31,7 +31,7 @@ targets:
         NSLocationWhenInUseUsageDescription: 在地图上显示你的位置、规划派送路线、按所在区县显示天气
         NSPhotoLibraryUsageDescription: 从相册选面单照片识别收件信息
         # 打开高德地图 App 导航
-        LSApplicationQueriesSchemes: [iosamap]
+        LSApplicationQueriesSchemes: [iosamap, baidumap]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait

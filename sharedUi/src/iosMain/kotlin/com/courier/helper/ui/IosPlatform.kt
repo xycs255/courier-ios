@@ -153,6 +153,14 @@ class IosPlatform : PlatformActions {
     }
   }
 
+  override fun searchInMap(keyword: String) {
+    val k = keyword.urlEncoded()
+    // 高德 App 的搜索 → 百度地图 App → 苹果地图
+    open("iosamap://poi?sourceApplication=courier&name=$k") { ok ->
+      if (!ok) open("baidumap://map/place/search?query=$k&src=ios.courier.helper") { ok2 -> if (!ok2) open("https://maps.apple.com/?q=$k") { if (!it) toast("打不开地图") } }
+    }
+  }
+
   override fun openUrl(url: String) = open(url) { if (!it) toast("打不开这个网址") }
 
   private fun open(url: String, done: (Boolean) -> Unit) = onMain {

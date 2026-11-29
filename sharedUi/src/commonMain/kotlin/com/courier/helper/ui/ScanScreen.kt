@@ -410,6 +410,8 @@ fun androidx.compose.foundation.layout.BoxScope.SessionOverlay(
   val status = flash?.let { "已登记 ${it.ifBlank { "" }}".trim() } ?: hint.ifEmpty { "将整张面单放入框内，对准条码自动登记" }
   val pillBg by androidx.compose.animation.animateColorAsState(
       if (flash != null) Color(0xFF1F8A4C) else Color.Black.copy(alpha = 0.55f), Motion.standard(), label = "pill")
+  val pillGlass = glassMode()
+  val greenA by androidx.compose.animation.core.animateFloatAsState(if (flash != null) 0.85f else 0f, Motion.standard(), label = "pillGreen")
   val pillScale by androidx.compose.animation.core.animateFloatAsState(
       if (flash != null) 1.06f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f), label = "pillS")
   Row(
@@ -420,13 +422,18 @@ fun androidx.compose.foundation.layout.BoxScope.SessionOverlay(
             scaleY = pillScale
           }
           .clip(RoundedCornerShape(18.dp))
-          .then(if (glassMode()) Modifier.glassSurface(if (flash != null) GlassKind.GREEN else GlassKind.REGULAR, 18.dp, dark = true) else Modifier.background(pillBg))
-          .animateContentSize(Motion.standard())
+          // 玻璃：种类固定、成功时叠一层渐显的绿色（以前切换玻璃种类是跳变）；
+          // 尺寸不做逐帧动画（玻璃每帧改尺寸要重画模糊，叠在相机画面上会卡），文字淡入淡出
+          .then(
+              if (pillGlass) Modifier.glassSurface(GlassKind.REGULAR, 18.dp, dark = true).background(Color(0xFF1F8A4C).copy(alpha = greenA), RoundedCornerShape(18.dp))
+              else Modifier.background(pillBg).animateContentSize(Motion.standard()))
           .padding(horizontal = 14.dp, vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically) {
         if (flash != null) DrawInIcon(Ic.Check, null, size = 18.dp, tint = Color.White, strokeWidth = 2.6f, key = flash, durationMillis = 260)
         if (busy) InfiniteProgressIndicator(color = Color.White, size = 16.dp)
-        Text((if (busy || flash != null) " " else "") + status, color = Color.White, fontSize = 15.sp)
+        androidx.compose.animation.Crossfade((if (busy || flash != null) " " else "") + status, animationSpec = androidx.compose.animation.core.tween(160), label = "pillText") { t ->
+          Text(t, color = Color.White, fontSize = 15.sp)
+        }
       }
 
   // 液态玻璃（样稿 ⑰）：底部是一块悬浮的深色玻璃面板，文字白色
@@ -465,9 +472,10 @@ fun androidx.compose.foundation.layout.BoxScope.SessionOverlay(
                   overflow = TextOverflow.Ellipsis)
             }
             Row(
-                Modifier.pressClick(scaleDown = 0.94f, onClick = onUndo)
-                    .then(if (glass) Modifier.glassSurface(GlassKind.THIN, 20.dp, dark = true) else Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFFEEF0F4)))
-                    .padding(start = 10.dp, end = 14.dp, top = 9.dp, bottom = 9.dp),
+                Modifier.touchTarget()
+                    .pressClick(scaleDown = 0.94f, onClick = onUndo)
+                    .then(if (glass) Modifier.glassSurface(GlassKind.THIN, 22.dp, dark = true) else Modifier.clip(RoundedCornerShape(22.dp)).background(Color(0xFFEEF0F4)))
+                    .padding(start = 12.dp, end = 16.dp, top = 13.dp, bottom = 13.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                   CIcon(Ic.Undo, null, size = 18.dp, tint = fg)
                   Text("撤销", fontSize = 15.sp, color = fg, modifier = Modifier.padding(start = 4.dp))

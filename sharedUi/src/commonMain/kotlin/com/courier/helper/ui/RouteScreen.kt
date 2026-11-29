@@ -97,6 +97,7 @@ fun RouteScreen(nav: NavController, date: String) {
   /** 实时位置：页面在前台时约每 3 秒更新（签收距离、当前站距离、地图上的「我」都用它） */
   var live by remember { mutableStateOf<GeoPoint?>(null) }
   var mode by remember { mutableStateOf(app.prefs.travelMode) }
+  var showModes by remember { mutableStateOf(false) }
   var planning by remember { mutableStateOf(false) }
   var planned by remember { mutableStateOf(false) }
   var map by remember { mutableStateOf<MapController?>(null) }
@@ -344,12 +345,10 @@ fun RouteScreen(nav: NavController, date: String) {
                 }
             Spacer(Modifier.weight(1f))
             Row(
-                Modifier.height(44.dp)
+                Modifier.touchTarget()
+                    .height(44.dp)
                     .glassSurface(GlassKind.REGULAR, 22.dp)
-                    .clickable {
-                      mode = TravelMode.entries[(mode.ordinal + 1) % TravelMode.entries.size]
-                      app.prefs.travelMode = mode
-                    }
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { showModes = true }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                   SwapIcon(modeIcon(mode), "出行方式", size = 18.dp, tint = MiuixTheme.colorScheme.onSurface, accent = brand())
@@ -400,18 +399,16 @@ fun RouteScreen(nav: NavController, date: String) {
                     fontSize = 13.sp,
                     color = tone(Tone.WARN).fg,
                     fontWeight = if (outdoor()) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(tone(Tone.WARN).bg).clickable { onNoGeo() }.padding(horizontal = 6.dp, vertical = 1.dp))
+                    modifier = Modifier.touchTarget().clip(RoundedCornerShape(8.dp)).background(tone(Tone.WARN).bg).clickable { onNoGeo() }.padding(horizontal = 8.dp, vertical = 6.dp))
               }
             }
             if (planning) InfiniteProgressIndicator(color = MiuixTheme.colorScheme.primary, modifier = Modifier.padding(end = 8.dp))
             if (!glass) Row(
-                Modifier.clip(RoundedCornerShape(14.dp))
+                Modifier.touchTarget()
+                    .clip(RoundedCornerShape(20.dp))
                     .background(softFill())
-                    .clickable {
-                      mode = TravelMode.entries[(mode.ordinal + 1) % TravelMode.entries.size]
-                      app.prefs.travelMode = mode
-                    }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { showModes = true }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                   SwapIcon(modeIcon(mode), "出行方式", size = 16.dp, tint = MiuixTheme.colorScheme.onSurface, accent = brand())
                   Text(" ${mode.label}", fontSize = 13.sp)
@@ -498,6 +495,12 @@ fun RouteScreen(nav: NavController, date: String) {
         takeSignPhoto()
       }
 
+  TravelModeDialog(showModes, mode, onPick = {
+    showModes = false
+    mode = it
+    app.prefs.travelMode = it
+  }, onDismiss = { showModes = false })
+
   top.yukonga.miuix.kmp.window.WindowDialog(show = pickPhone != null, title = "拨打哪位收件人", onDismissRequest = { pickPhone = null }) {
     Column {
       pickPhone?.parcels?.filter { AddressParser.isDialable(it.phone) }?.distinctBy { it.phone }?.forEach { p ->
@@ -565,7 +568,7 @@ private fun CurrentStopCard(
           Box(
               Modifier.size(52.dp)
                   .pressClick(scaleDown = 0.92f, onClick = onCall)
-                  .then(if (glassMode()) Modifier.glassSurface(GlassKind.THIN, 26.dp) else Modifier.clip(RoundedCornerShape(14.dp)).background(MiuixTheme.colorScheme.surfaceContainer)),
+                  .cardSurface(radius = 14.dp, glassRadius = 26.dp, glass = GlassKind.THIN),
               contentAlignment = Alignment.Center) {
                 CIcon(Ic.Phone, "拨打电话", size = 22.dp, tint = MiuixTheme.colorScheme.onSurface, accent = StopGreen)
               }
@@ -603,7 +606,7 @@ private fun NextStopRow(index: Int, stop: Stop, step: String?, onClick: () -> Un
                 muted && stop.exceptionCount > 0 -> "异常：${stop.parcels.firstNotNullOfOrNull { it.exception }}"
                 else -> stop.parcels.joinToString("、") { it.name.ifBlank { "未填姓名" } }
               }
-          Text(sub, fontSize = 13.sp, color = if (muted && stop.exceptionCount > 0) Amber else inkSoft(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(sub, fontSize = 13.sp, color = if (muted && stop.exceptionCount > 0) toneInk(Tone.WARN) else inkSoft(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (stop.parcels.size > 1) {
           Text(

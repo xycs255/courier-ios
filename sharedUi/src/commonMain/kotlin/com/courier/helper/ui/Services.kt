@@ -164,6 +164,9 @@ interface PlatformViews {
   )
 
   /** 从相册选一张图片（不需要存储权限）：选好回调图片（交给 [LabelRecognizer.recognizePicked]），没选回调 null */
+  /** 选一个 Excel 表格（.xlsx）读出来：(文件名, 内容)；取消时不回调 */
+  @Composable fun rememberSpreadsheetPicker(onResult: (Result<Pair<String, ByteArray>>) -> Unit): () -> Unit
+
   @Composable fun rememberImagePicker(onResult: (String?) -> Unit): () -> Unit
 }
 
@@ -186,6 +189,9 @@ interface GeoServices {
 
   /** 地址 → 坐标（地理编码 + 楼宇名核对）；失败抛异常 */
   suspend fun locate(address: String, city: String): com.courier.helper.amap.GeocodeResult
+
+  /** 按名字搜地点（关键字搜索，[city] 为空时全国），最多 10 个；网点导航用 */
+  suspend fun searchPlaces(keyword: String, city: String): List<com.courier.helper.logic.PlaceMatch.Place>
 }
 
 val LocalPlatformViews = staticCompositionLocalOf<PlatformViews> { error("没有提供 PlatformViews") }
@@ -246,6 +252,9 @@ interface PlatformActions {
 
   /** 优先调起高德地图 App 导航，没装就打开高德网页版 */
   fun navigateTo(p: GeoPoint, name: String, mode: TravelMode)
+
+  /** 直接在地图 App 里搜 [keyword]（高德优先，没装用百度，都没有用网页），不经过浏览器 */
+  fun searchInMap(keyword: String)
 
   /** 用浏览器打开网址 */
   fun openUrl(url: String)

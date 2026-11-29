@@ -13,6 +13,19 @@ object Routes {
   const val DONATE = "donate"
   const val ONBOARDING = "onboarding"
   const val SETTINGS = "settings/{page}"
+  const val OUTLETS = "outlets?q={q}"
+
+  /** 网点查询；[q] 带上搜索词（首页搜索里点「看全部」） */
+  fun outlets(q: String = "") = "outlets?q=${com.courier.helper.ui.urlEncode(q)}"
+  const val OUTLET = "outlet/{code}"
+  const val OUTLET_GROUPS = "outlet-groups/{field}"
+  const val OUTLET_LIST = "outlet-list/{field}/{value}"
+
+  fun outlet(code: String) = "outlet/${com.courier.helper.ui.urlEncode(code)}"
+
+  fun outletGroups(field: String) = "outlet-groups/${com.courier.helper.ui.urlEncode(field)}"
+
+  fun outletList(field: String, value: String) = "outlet-list/${com.courier.helper.ui.urlEncode(field)}/${com.courier.helper.ui.urlEncode(value)}"
 
   fun settings(page: com.courier.helper.ui.SettingsPage) = "settings/${page.name}"
 

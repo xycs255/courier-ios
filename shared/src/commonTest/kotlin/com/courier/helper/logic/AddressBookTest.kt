@@ -13,7 +13,7 @@ class AddressBookTest {
           Entry("广东省广州市番禺区南村镇万博中心B座1807"),
           Entry("广东省广州市天河区猎德大道48号保利中心B1层快递柜", 2),
           Entry("广东省广州市天河区天河北路561号二层", 5),
-          Entry("广东省广州市越秀区东风西路197号中国银行广东省分行交易银行部"),
+          Entry("广东省广州市越秀区中山五路88号示例银行广东省分行业务部"),
       )
 
   @Test fun exact() = assertEquals(Kind.EXACT, AddressBook.match("广东省广州市天河区天河北路561号二层", book)?.kind)
@@ -49,7 +49,7 @@ class AddressBookTest {
 
   @Test
   fun truncatedAddressSuggestsCompletion() {
-    val m = AddressBook.match("广东省广州市越秀区东风西路197号中国银行", book)!!
+    val m = AddressBook.match("广东省广州市越秀区中山五路88号示例银行", book)!!
     assertEquals(Kind.COMPLETE, m.kind)
   }
 

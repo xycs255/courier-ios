@@ -197,12 +197,14 @@ interface AddressBookDao {
   suspend fun keepRecent(keep: Int)
 }
 
-@Database(entities = [Parcel::class, AddressEntry::class], version = 6, exportSchema = true)
+@Database(entities = [Parcel::class, AddressEntry::class, OutletSheet::class, OutletRow::class], version = 7, exportSchema = true)
 @ConstructedBy(AppDatabaseConstructor::class)
 abstract class AppDatabase : RoomDatabase() {
   abstract fun parcels(): ParcelDao
 
   abstract fun addressBook(): AddressBookDao
+
+  abstract fun outlets(): OutletDao
 
   companion object {
     /**
@@ -235,6 +237,15 @@ abstract class AppDatabase : RoomDatabase() {
                     "CREATE TABLE IF NOT EXISTS `address_book` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `key` TEXT NOT NULL, " +
                         "`address` TEXT NOT NULL, `lat` REAL, `lng` REAL, `uses` INTEGER NOT NULL, `lastUsed` INTEGER NOT NULL)",
                     "CREATE UNIQUE INDEX IF NOT EXISTS `index_address_book_key` ON `address_book` (`key`)")),
+            // v6 → v7：网点查询（从网点汇总表导入）
+            Triple(
+                6,
+                7,
+                listOf(
+                    "CREATE TABLE IF NOT EXISTS `outlet_sheets` (`id` INTEGER NOT NULL, `name` TEXT NOT NULL, `label` TEXT NOT NULL, `fields` TEXT NOT NULL, " +
+                        "`rowCount` INTEGER NOT NULL, `source` TEXT NOT NULL, `importedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                    "CREATE TABLE IF NOT EXISTS `outlet_rows` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sheet` INTEGER NOT NULL, `code` TEXT NOT NULL, `cells` TEXT NOT NULL)",
+                    "CREATE INDEX IF NOT EXISTS `index_outlet_rows_code` ON `outlet_rows` (`code`)")),
         )
   }
 }

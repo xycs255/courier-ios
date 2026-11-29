@@ -46,6 +46,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -129,6 +131,7 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
   var tracking by remember { mutableStateOf(false) }
   var trackFailed by remember { mutableStateOf(false) }
   var mode by remember { mutableStateOf(app.prefs.travelMode) }
+  var showModes by remember { mutableStateOf(false) }
   var map by remember { mutableStateOf<MapController?>(null) }
   var showPhoto by remember { mutableStateOf<String?>(null) }
   var confirmDelete by remember { mutableStateOf(false) }
@@ -136,6 +139,9 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
   var showReasons by remember { mutableStateOf(false) }
   var showReschedule by remember { mutableStateOf(false) }
   var nextPrompt by remember { mutableStateOf<Parcel?>(null) }
+  /** 刚才那一步（送达 / 异常 / 改约）的撤销：下一站提示里用，返回提示文字 */
+  var nextUndo by remember { mutableStateOf<(suspend () -> String)?>(null) }
+  var showOtherReason by remember { mutableStateOf(false) }
   var showOcr by remember { mutableStateOf(false) }
   /** 运单 · 面单照片 · 后台核对：平时收起，第一屏只放送货要用的（样稿 ㉑）；已送达的件默认展开看送达照片 */
   // 平板横屏（侧栏够高）默认展开
@@ -283,7 +289,12 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
 
   // ---------- 地图绘制 ----------
   // 送货地和道路路线只在路线变化时重画；「我的位置」随定位移动，不重画其他、不挪镜头
-  val bottomPad = sheetBottomPaddingPx(0.62f)
+  val fallbackPad = sheetBottomPaddingPx(0.62f)
+  // 面板按内容收高：视野按面板实际的顶边让出底部（拖动时只记下，不触发重组）
+  val sheetTopPx = remember { floatArrayOf(-1f) }
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val screenPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
+  val sideMode = sideSheet()
   val leftPad = mapLeftPaddingPx(140)
   val ov = remember(map) { DetailOverlays() }
   fun fit() {
@@ -291,6 +302,9 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
     val pts = listOfNotNull(me, dest) + leg?.points.orEmpty()
     if (pts.isEmpty()) return
     // 只有一个点：直接显示它周围；多个点：平滑移过去
+    val bottomPad =
+        if (sideMode || sheetTopPx[0] <= 0f) fallbackPad
+        else (screenPx - sheetTopPx[0] + with(density) { 24.dp.toPx() }).toInt().coerceAtLeast(with(density) { 120.dp.roundToPx() })
     m.fit(pts.take(if (pts.size == 1) 1 else pts.size), left = leftPad, top = 300, right = 140, bottom = bottomPad, animate = pts.size > 1)
   }
   val darkMap = isDark()
@@ -370,9 +384,27 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
    * 这一站处理完：提示下一站。[handled] 是这次处理掉的件（送达时是整站，异常 / 改约时只有本件），
    * 同地址还没处理的件会作为下一站提示出来，不会被跳过。
    */
-  suspend fun promptNext(doneMsg: String, handled: List<Long> = listOf(p.id)) {
+  suspend fun promptNext(doneMsg: String, handled: List<Long> = listOf(p.id), undo: suspend () -> String) {
     val next = dao.pendingByDate(p.deliveryDate).firstOrNull { it.id !in handled }
-    if (next != null) nextPrompt = next else pf.toast("$doneMsg，${Dates.label(p.deliveryDate)}的件全部处理完了")
+    if (next != null) {
+      nextUndo = undo
+      nextPrompt = next
+    } else pf.toast("$doneMsg，${Dates.label(p.deliveryDate)}的件全部处理完了")
+  }
+
+  /** 撤销送达：同一次签收的件一起 */
+  suspend fun undoDeliver(): String = undoStop(app, p).let { n -> if (n > 1) "已撤销送达 $n 件" else "已撤销送达" }
+
+  /** 标记异常；撤销时恢复原来的异常状态 */
+  fun markException(reason: String) {
+    val before = p
+    scope.launch {
+      dao.setException(p.id, reason, com.courier.helper.data.nowMillis())
+      promptNext("已标记异常：$reason") {
+        dao.setException(before.id, before.exception, before.exceptionAt)
+        "已撤销异常"
+      }
+    }
   }
 
   // 需要处理的问题（异常、未定位单独显示）：提到地址上面
@@ -384,15 +416,23 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
   LaunchedEffect(afterProof) {
     if (afterProof) {
       afterProof = false
-      promptNext(if (togetherIds.size > 1) "已签收 ${togetherIds.size} 件" else "已签收", handled = togetherIds)
+      promptNext(if (togetherIds.size > 1) "已签收 ${togetherIds.size} 件" else "已签收", handled = togetherIds) { undoDeliver() }
     }
   }
 
   fun reschedule(d: String) {
+    val before = p
     scope.launch {
       dao.reschedule(p.id, d, rescheduleRemark(p.remark, p.deliveryDate))
       app.core.verifyLater(p.id)
-      promptNext("已改约到${Dates.label(d)}")
+      promptNext("已改约到${Dates.label(d)}") {
+        // 改回原来的派送日期、顺序、备注和异常状态
+        dao.get(before.id)?.let { cur ->
+          dao.update(cur.copy(deliveryDate = before.deliveryDate, seq = before.seq, remark = before.remark, exception = before.exception, exceptionAt = before.exceptionAt))
+        }
+        app.core.verifyLater(before.id)
+        "已撤销改约"
+      }
     }
   }
 
@@ -407,6 +447,7 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
         }
       },
       overlay = { sheetTop ->
+        androidx.compose.runtime.SideEffect { sheetTopPx[0] = with(density) { sheetTop.toPx() } }
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
           if (pane == null) MapFab(Ic.Back, "返回", onClick = { safe.back() })
           Spacer(Modifier.weight(1f))
@@ -492,7 +533,7 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
                       "未获取到你的位置 · 点此重试",
                       fontSize = 13.sp,
                       color = MiuixTheme.colorScheme.primary,
-                      modifier = Modifier.clickable { locateThenRoute() })
+                      modifier = Modifier.touchTarget().clip(RoundedCornerShape(8.dp)).clickable { locateThenRoute() }.padding(vertical = 6.dp))
               else ->
                   Text(
                       listOfNotNull(
@@ -508,12 +549,10 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
             // 出行方式（影响路线和用时）
             Row(
                 Modifier.padding(start = 8.dp)
-                    .then(if (glassMode()) Modifier.glassSurface(GlassKind.THIN, 16.dp) else Modifier.clip(RoundedCornerShape(16.dp)).background(softFill()))
-                    .clickable {
-                      mode = TravelMode.entries[(mode.ordinal + 1) % TravelMode.entries.size]
-                      app.prefs.travelMode = mode
-                    }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .touchTarget()
+                    .then(if (glassMode()) Modifier.glassSurface(GlassKind.THIN, 20.dp) else Modifier.clip(RoundedCornerShape(20.dp)).background(softFill()))
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { showModes = true }
+                    .padding(horizontal = 12.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                   SwapIcon(modeIcon(mode), "出行方式", size = 16.dp, tint = MiuixTheme.colorScheme.onSurface, accent = brand())
                   Text(" ${mode.label.substringBefore('/')}", fontSize = 13.sp)
@@ -526,6 +565,10 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
             Modifier.fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .overScrollVertical()
+                // 量内容本来的高度（滚动容器会把内容撑到至少和面板一样高）
+                .wrapContentHeight(Alignment.Top)
+                // 内容的实际高度（含给底部滑动送达留的位置）：面板按它收高
+                .onSizeChanged(LocalSheetContentHeight.current.let { report -> { s: androidx.compose.ui.unit.IntSize -> report(s.height) } })
                 .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp)
                 // 提示条出现 / 消失（撤销异常、校正后）时内容平滑挪动
                 .animateContentSize(Motion.standard()),
@@ -604,7 +647,7 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
                         "补充详细地址 ›",
                         fontSize = 14.sp,
                         color = MiuixTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 2.dp).clickable { safe.navigate(Routes.register(id = p.id)) })
+                        modifier = Modifier.touchTarget().clip(RoundedCornerShape(8.dp)).clickable { safe.navigate(Routes.register(id = p.id)) }.padding(vertical = 6.dp))
                   }
                 }
                 if (dest != null) {
@@ -709,12 +752,12 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
                   exit = androidx.compose.animation.shrinkVertically(Motion.standard()) + fadeOut(tween(120))) {
               Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
               DetailBlock("后台核对") {
-                val (label, color) = checkLabel(p.checkStatus) ?: ("核对中…" to MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                val (label, color) = checkLabel(p.checkStatus)?.let { (l, t) -> l to toneInk(t) } ?: ("核对中…" to MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                   Pill(label, color)
                   p.checkedAt?.let { Caption("  ${fmtTime(it)} 核对") }
                   Spacer(Modifier.weight(1f))
-                  Text("重新核对", color = MiuixTheme.colorScheme.primary, fontSize = 14.sp, modifier = Modifier.clickable { app.core.recheckLater(p.id) })
+                  Text("重新核对", color = MiuixTheme.colorScheme.primary, fontSize = 14.sp, modifier = Modifier.touchTarget().clip(RoundedCornerShape(8.dp)).clickable { app.core.recheckLater(p.id) }.padding(horizontal = 4.dp, vertical = 6.dp))
                 }
                 if (p.checkStatus == CheckStatus.OK && issues.isEmpty()) Caption("运单号、地址、定位、电话均无问题", Modifier.padding(top = 6.dp))
                 issues.forEach { i ->
@@ -722,8 +765,8 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
                     Text(
                         if (i.level == Level.INFO) "○" else "●",
                         color = when (i.level) {
-                          Level.ERROR -> Red
-                          Level.WARN -> Amber
+                          Level.ERROR -> toneInk(Tone.DANGER)
+                          Level.WARN -> toneInk(Tone.WARN)
                           Level.INFO -> MiuixTheme.colorScheme.onSurfaceVariantSummary
                         },
                         fontSize = 12.sp,
@@ -771,7 +814,7 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
                         if (showOcr) "收起识别原文" else "查看识别原文",
                         color = MiuixTheme.colorScheme.primary,
                         fontSize = 14.sp,
-                        modifier = Modifier.padding(top = 10.dp).clickable { showOcr = !showOcr })
+                        modifier = Modifier.padding(top = 4.dp).touchTarget().clip(RoundedCornerShape(8.dp)).clickable { showOcr = !showOcr }.padding(vertical = 6.dp))
                     if (showOcr) Caption(p.ocrText.orEmpty(), Modifier.padding(top = 6.dp))
                   }
                 }
@@ -801,15 +844,10 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
                   transitionSpec = { fadeIn(Motion.standard()) + scaleIn(Motion.standard(), initialScale = 0.96f) togetherWith fadeOut(tween(150)) },
                   label = "deliverBar") { delivered ->
               if (delivered) {
+                val signedCount = signedTogether(p, sameDay).size
                 SecondaryButton(
-                    "已送达 · 撤销",
-                    onClick = {
-                      scope.launch {
-                        dao.undoDelivered(p.id)
-                        app.core.verifyLater(p.id)
-                        pf.toast("已撤销送达")
-                      }
-                    },
+                    if (signedCount > 1) "已送达 $signedCount 件 · 撤销" else "已送达 · 撤销",
+                    onClick = { scope.launch { pf.toast(undoDeliver()) } },
                     modifier = Modifier.fillMaxWidth(),
                     icon = Ic.Undo,
                     height = 56.dp)
@@ -853,7 +891,7 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
           takeProof()
         }
       }
-      DialogOption("删除快件", color = Red) {
+      DialogOption("删除快件", color = toneInk(Tone.DANGER)) {
         showMore = false
         confirmDelete = true
       }
@@ -868,15 +906,13 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
       summary = "选原因后这件不参与路线，可随时撤销；接着提示下一站",
       onDismissRequest = { showReasons = false }) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          EXCEPTION_REASONS.filter { !it.contains("再派") && it != "其他" }.chunked(2).forEach { row ->
+          // 「其他」也是一个格子：点了先写一句原因，不会一点就标记
+          EXCEPTION_REASONS.filter { !it.contains("再派") }.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               row.forEach { r ->
-                ReasonTile(r, Modifier.weight(1f)) {
+                ReasonTile(if (r == "其他") "其他原因…" else r, Modifier.weight(1f)) {
                   showReasons = false
-                  scope.launch {
-                    dao.setException(p.id, r, com.courier.helper.data.nowMillis())
-                    promptNext("已标记异常：$r")
-                  }
+                  if (r == "其他") showOtherReason = true else markException(r)
                 }
               }
               if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -905,18 +941,29 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
                   }
                 }
               }
-          TextButton(
-              text = "其他原因…",
-              onClick = {
-                showReasons = false
-                scope.launch {
-                  dao.setException(p.id, "其他", com.courier.helper.data.nowMillis())
-                  promptNext("已标记异常")
-                }
-              },
-              modifier = Modifier.fillMaxWidth())
+          TextButton(text = "取消", onClick = { showReasons = false }, modifier = Modifier.fillMaxWidth())
         }
       }
+
+  // 其他原因：写一句说明（可不填）再确认
+  var otherNote by remember(showOtherReason) { mutableStateOf("") }
+  WindowDialog(show = showOtherReason, title = "其他原因", summary = "写一句原因，方便回网点说明（可不填）", onDismissRequest = { showOtherReason = false }) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      top.yukonga.miuix.kmp.basic.TextField(otherNote, { otherNote = it.take(40) }, label = "如：小区封闭进不去", singleLine = true, modifier = Modifier.fillMaxWidth())
+      Row {
+        TextButton(text = "取消", onClick = { showOtherReason = false }, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        TextButton(
+            text = "标记异常",
+            onClick = {
+              showOtherReason = false
+              markException(otherNote.trim().let { if (it.isEmpty()) "其他" else "其他：$it" })
+            },
+            modifier = Modifier.weight(1f),
+            colors = ButtonDefaults.textButtonColorsPrimary())
+      }
+    }
+  }
 
   WindowDialog(show = showReschedule, title = "改约到", onDismissRequest = { showReschedule = false }) {
     Column {
@@ -949,6 +996,7 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
       title = if (p.delivered) "已送达" else "这一站处理好了",
       summary = np?.let { "下一站：${it.name.ifBlank { "未填姓名" }}\n${AddressParser.collapseRepeats(it.address)}" },
       onDismissRequest = { nextPrompt = null }) {
+        Column {
         Row {
           TextButton(
               text = "返回",
@@ -969,7 +1017,27 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
               modifier = Modifier.weight(1f),
               colors = ButtonDefaults.textButtonColorsPrimary())
         }
+        // 点错了：撤销刚才的送达 / 异常 / 改约，留在这一件
+        nextUndo?.let { undo ->
+          SecondaryButton(
+              "撤销，留在这一件",
+              onClick = {
+                nextPrompt = null
+                nextUndo = null
+                scope.launch { pf.toast(undo()) }
+              },
+              modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+              icon = Ic.Undo,
+              height = 48.dp)
+        }
+        }
       }
+
+  TravelModeDialog(showModes, mode, onPick = {
+    showModes = false
+    mode = it
+    app.prefs.travelMode = it
+  }, onDismiss = { showModes = false })
 
   WindowDialog(show = confirmDelete, title = "删除快件", summary = "确定删除运单 ${p.waybillNo}？面单照片会一起删除。", onDismissRequest = { confirmDelete = false }) {
     Row {
@@ -986,7 +1054,7 @@ fun DetailScreen(nav: NavController, entry: NavBackStackEntry, id: Long, pane: D
             }
           },
           modifier = Modifier.weight(1f),
-          colors = ButtonDefaults.textButtonColors(textColor = Red))
+          colors = ButtonDefaults.textButtonColors(textColor = toneInk(Tone.DANGER)))
     }
   }
 }
@@ -1022,7 +1090,7 @@ private fun Banner(title: String, detail: String?, t: Tone, action: String, onAc
             fontSize = 14.sp,
             fontWeight = FontWeight.Medium,
             color = btnFg,
-            modifier = Modifier.pressClick(scaleDown = 0.94f, onClick = onAction).clip(RoundedCornerShape(18.dp)).background(btnBg).padding(horizontal = 14.dp, vertical = 8.dp))
+            modifier = Modifier.touchTarget().pressClick(scaleDown = 0.94f, onClick = onAction).clip(RoundedCornerShape(20.dp)).background(btnBg).padding(horizontal = 16.dp, vertical = 11.dp))
       }
 }
 
@@ -1059,7 +1127,7 @@ private fun DetailBlock(title: String, content: @Composable () -> Unit) {
   Column(
       Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
           .fillMaxWidth()
-          .then(if (glassMode()) Modifier.glassSurface(GlassKind.LENS, 20.dp) else Modifier.clip(RoundedCornerShape(14.dp)).background(MiuixTheme.colorScheme.surfaceContainer))
+          .cardSurface(radius = 14.dp, glassRadius = 20.dp, glass = GlassKind.LENS)
           .padding(14.dp)) {
         Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(bottom = 8.dp))
         content()
@@ -1068,7 +1136,7 @@ private fun DetailBlock(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun InfoRow(label: String, value: String, onClick: (() -> Unit)? = null) {
-  Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 4.dp)) {
+  Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 8.dp)) {
     Caption(label, Modifier.width(76.dp))
     Text(value, fontSize = 14.sp, modifier = Modifier.weight(1f))
     if (onClick != null) Caption("复制")

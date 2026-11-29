@@ -9,10 +9,10 @@ class VerifierTest {
   private val gz = GeoPoint(23.128, 113.262)
   private val ok =
       VerifyInput(
-          waybillNo = "SF0205791645307",
-          name = "陈*梅",
-          phone = "13812340125",
-          address = "广东省广州市越秀区东风西路197号中国银行",
+          waybillNo = "SF0209988776601",
+          name = "林*芳",
+          phone = "13812346688",
+          address = "广东省广州市越秀区中山五路88号示例银行",
           point = gz,
           geoReliable = true,
           regeoCity = "广州市",
@@ -30,15 +30,15 @@ class VerifierTest {
 
   @Test
   fun carrier() {
-    assertEquals(Carrier.SF, Carrier.of("SF0205791645307"))
-    assertEquals(Carrier.JD, Carrier.of("JD0162495536702-1-1-"))
+    assertEquals(Carrier.SF, Carrier.of("SF0209988776601"))
+    assertEquals(Carrier.JD, Carrier.of("JD0123456789012-1-1-"))
     assertEquals(Carrier.OTHER, Carrier.of("773012345678901"))
     assertTrue(Carrier.looksLikeWaybill("773012345678901"))
   }
 
   @Test
   fun wrongLabelPhotographed() {
-    val i = ok.copy(ocrLines = listOf("运单号SF 020 579 164 9999", "收 陈*梅/1*0125", "广东省广州市越秀区东风西路197号"))
+    val i = ok.copy(ocrLines = listOf("运单号SF 020 998 877 9999", "收 林*芳/1*6688", "广东省广州市越秀区中山五路88号"))
     val issues = Verifier.verify(i)
     assertEquals(CheckStatus.ERROR, Verifier.status(issues))
     assertTrue(issues.first().text.contains("不一致"))
@@ -46,7 +46,7 @@ class VerifierTest {
 
   @Test
   fun jdPackageSuffixIsSameWaybill() {
-    val i = ok.copy(waybillNo = "JD0162495536702-1-1", ocrLines = listOf("JD0162495536702", "广东佛山市禅城区石湾镇街道永联超市"), address = "广东佛山市禅城区石湾镇街道永联超市", regeoDistrict = "禅城区", regeoCity = "佛山市", cityHint = "")
+    val i = ok.copy(waybillNo = "JD0123456789012-1-1", ocrLines = listOf("JD0123456789012", "广东佛山市禅城区石湾镇街道示例超市"), address = "广东佛山市禅城区石湾镇街道示例超市", regeoDistrict = "禅城区", regeoCity = "佛山市", cityHint = "")
     assertTrue(texts(i).none { it.contains("不一致") })
   }
 
@@ -80,7 +80,7 @@ class VerifierTest {
 
   @Test
   fun maskedPhoneIsInfoOnly() {
-    val issues = Verifier.verify(ok.copy(phone = "1*0125"))
+    val issues = Verifier.verify(ok.copy(phone = "1*6688"))
     assertEquals(CheckStatus.OK, Verifier.status(issues))
     assertEquals(1, issues.size)
   }

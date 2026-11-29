@@ -18,7 +18,7 @@ class HomeModelTest {
           p(1, "天河北路561号", 1),
           p(2, "天河北路561号", 1),
           p(3, "东兴北路75号", 2, 23.13, 113.29),
-          p(4, "东风西路197号", 3, 23.129, 113.262) { copy(geoReliable = false) },
+          p(4, "中山五路88号", 3, 23.129, 113.262) { copy(geoReliable = false) },
           p(5, "某小区", null, null, null),
           p(6, "北京路1号", null, 23.125, 113.27) { copy(exception = "联系不上收件人") },
           p(7, "教工路18号", 4, 23.12, 113.28) { copy(delivered = true, deliveredAt = 10) },

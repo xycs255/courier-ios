@@ -53,6 +53,9 @@ import com.courier.helper.logic.Dates
 import com.courier.helper.logic.GeoPoint
 import com.courier.helper.logic.Issue
 import com.courier.helper.logic.Level
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.heightIn
+import top.yukonga.miuix.kmp.basic.TextButton
 import com.courier.helper.logic.VerifyInput
 import com.courier.helper.logic.Verifier
 import com.courier.helper.ui.theme.Amber
@@ -218,6 +221,7 @@ class RegisterViewModel(private val app: AppServices, private val handle: SavedS
 
   /** 放弃这件：删掉这次识别的照片，清空表单 */
   fun discard() {
+    reviewReason = null
     unsavedPhoto?.let(::deletePhotoFile)
     unsavedPhoto = null
     photoPath = null
@@ -242,6 +246,10 @@ class RegisterViewModel(private val app: AppServices, private val handle: SavedS
 
   /** 已按地址库自动纠正：原来识别出的地址（可撤销） */
   var addressFixedFrom by mutableStateOf<String?>(null)
+    private set
+
+  /** 连续扫码页判定要人工核对的原因（如「定位只到道路」），核对卡片上显示 */
+  var reviewReason by mutableStateOf<String?>(null)
     private set
 
   /** 识别或粘贴得到地址后，和常送地址库比一比：形近字直接纠正，很像的提示确认 */
@@ -394,6 +402,7 @@ class RegisterViewModel(private val app: AppServices, private val handle: SavedS
       val issues = precheck
       val clean = issues.none { it.level != Level.INFO } && name.isNotBlank()
       val review = b.review
+      reviewReason = review
       if (review != null) {
         // 连续扫码页判定需要人工核对的件：不再自动保存
       } else if (fromBarcodeScan && editingId == 0L && continuous && autoSave && clean) {
@@ -431,12 +440,40 @@ class RegisterViewModel(private val app: AppServices, private val handle: SavedS
       LabelField.ADDRESS -> {
         val removed = v.isNotBlank() && address.contains(v)
         updateAddress(LabelText.toggle(address, v))
+        flash(LabelField.ADDRESS)
         toast(if (removed) "已从地址去掉「$v」" else "地址加上「$v」")
         return
       }
       LabelField.REMARK -> remark = LabelText.toggle(remark, v)
     }
-    if (v.isNotBlank()) toast("${target.label}：$v")
+    if (v.isNotBlank()) {
+      flash(target)
+      toast("${target.label}：$v")
+      // 填好一栏自动换到下一个空着的（地址、备注要连点几行，不换）
+      if (target == LabelField.WAYBILL || target == LabelField.NAME || target == LabelField.PHONE) {
+        target =
+            when {
+              waybillNo.isBlank() -> LabelField.WAYBILL
+              name.isBlank() -> LabelField.NAME
+              phone.isBlank() -> LabelField.PHONE
+              else -> LabelField.ADDRESS
+            }
+      }
+    }
+  }
+
+  /** 刚被点照片填入的字段（底色闪一下） */
+  var flashed by mutableStateOf<LabelField?>(null)
+    private set
+  private var flashJob: kotlinx.coroutines.Job? = null
+
+  private fun flash(f: LabelField) {
+    flashed = f
+    flashJob?.cancel()
+    flashJob = viewModelScope.launch {
+      kotlinx.coroutines.delay(900)
+      flashed = null
+    }
   }
 
   /** 重拍：丢掉这次识别的照片和内容，回到原来的入口（扫码 / 拍面单 / 相册） */
@@ -738,9 +775,12 @@ fun RegisterScreen(nav: NavController, entry: NavBackStackEntry, scan: Boolean =
       title = if (confirming) "核对识别结果" else if (isNew) "登记快件" else "编辑快件",
       onBack = { tryBack() },
       side = if (wideConfirm) ({ Column(Modifier.verticalScroll(rememberScrollState())) { photoPane() } }) else null,
+      barAboveKeyboard = true,
       bottomBar = {
         Column(Modifier.fillMaxWidth().barSurface().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
           if (vm.savedCount > 0) Caption("本次已登记 ${vm.savedCount} 件", Modifier.padding(bottom = 6.dp))
+          // 为什么要人工核对、地址被纠正了：放在保存按钮上方，不用往下翻也看得到
+          SaveNotices(vm, confirming)
           // 常送地址提示放在保存按钮上方：核对卡片很长，地址栏常在屏幕下面看不到
           androidx.compose.animation.AnimatedVisibility(
               vm.addressMatch != null,
@@ -764,7 +804,7 @@ fun RegisterScreen(nav: NavController, entry: NavBackStackEntry, scan: Boolean =
                           fontSize = 14.sp,
                           fontWeight = FontWeight.Bold,
                           color = MiuixTheme.colorScheme.primary,
-                          modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.acceptAddressMatch() }.padding(horizontal = 10.dp, vertical = 8.dp))
+                          modifier = Modifier.touchTarget().clip(RoundedCornerShape(8.dp)).clickable { vm.acceptAddressMatch() }.padding(horizontal = 12.dp, vertical = 10.dp))
                     }
               }
           if (confirming) {
@@ -809,8 +849,21 @@ fun RegisterScreen(nav: NavController, entry: NavBackStackEntry, scan: Boolean =
     if (confirming && !wideConfirm) {
       item(key = "label-photo") { photoPane() }
     }
-    if (isNew && !confirming) {
-      section("快速录入", padded = true) {
+    // 核对卡片：要核对的问题紧跟在照片下面（以前在最底下，要翻两屏）
+    if (confirming) precheckSection(vm)
+    // 已经填了内容：快速录入收成一行小按钮，把表单和提示让到首屏
+    val hasContent = vm.waybillNo.isNotBlank() || vm.name.isNotBlank() || vm.phone.isNotBlank() || vm.address.isNotBlank()
+    if (isNew && !confirming && hasContent) {
+      item(key = "quick-compact") {
+        Row(Modifier.animateItem(fadeInSpec = androidx.compose.animation.core.tween(200), placementSpec = Motion.itemPlacement, fadeOutSpec = androidx.compose.animation.core.tween(140)).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          SecondaryButton("扫码", onClick = scanBarcode, modifier = Modifier.weight(1f), icon = Ic.Scan, height = 48.dp)
+          SecondaryButton("拍面单", onClick = scanOcr, modifier = Modifier.weight(1f), icon = Ic.Camera, height = 48.dp)
+          SecondaryButton("粘贴", onClick = { vm.pasteFrom(pf.clipboardText()) }, modifier = Modifier.weight(1f), icon = Ic.Paste, height = 48.dp)
+        }
+      }
+    }
+    if (isNew && !confirming && !hasContent) {
+      section("快速录入", key = "quick", padded = true, animate = true) {
         BigEntryTile(Ic.Scan, "扫码录入", "对准面单条码，自动读出收件信息并定位", onClick = scanBarcode)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           EntryTile(Ic.Camera, "拍面单", "认地址", onClick = scanOcr, modifier = Modifier.weight(1f))
@@ -822,21 +875,36 @@ fun RegisterScreen(nav: NavController, entry: NavBackStackEntry, scan: Boolean =
     }
 
     // 输入框：标题常驻、正在填的框主色粗边、出错红边 + 原因（样稿 ㉖）
-    section("运单号", padded = true) {
+    section("运单号", key = "waybill", padded = true, animate = true) {
       LabeledField(
           value = vm.waybillNo,
           onValueChange = { vm.waybillNo = it.trim() },
           label = "运单号",
           hint = "扫码或手动输入",
+          // 单号是字母 + 数字：英文大写键盘、不联想；回车跳到下一栏
+          keyboardOptions =
+              KeyboardOptions(
+                  keyboardType = KeyboardType.Ascii,
+                  capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Characters,
+                  autoCorrectEnabled = false,
+                  imeAction = androidx.compose.ui.text.input.ImeAction.Next),
+          highlight = vm.flashed == LabelField.WAYBILL,
           modifier = Modifier.fillMaxWidth().then(focusTo(LabelField.WAYBILL)),
           trailing = {
             IconButton(onClick = scanBarcode) { CIcon(Ic.Scan, "扫码", size = 24.dp, tint = MiuixTheme.colorScheme.onSurface, accent = MiuixTheme.colorScheme.primary) }
           })
     }
 
-    section("收件信息") {
+    section("收件信息", key = "recipient", animate = true) {
       Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        LabeledField(vm.name, { vm.name = it }, label = "收件人", hint = "姓名", modifier = Modifier.fillMaxWidth().then(focusTo(LabelField.NAME)))
+        LabeledField(
+            vm.name,
+            { vm.name = it },
+            label = "收件人",
+            hint = "姓名",
+            keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Next),
+            highlight = vm.flashed == LabelField.NAME,
+            modifier = Modifier.fillMaxWidth().then(focusTo(LabelField.NAME)))
         LabeledField(
             vm.phone,
             { vm.phone = it },
@@ -845,7 +913,8 @@ fun RegisterScreen(nav: NavController, entry: NavBackStackEntry, scan: Boolean =
             error = com.courier.helper.logic.FieldCheck.phone(vm.phone),
             // 号码够长了还不对才边打边提示
             errorWhileTyping = vm.phone.count { it.isDigit() } >= 11,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = androidx.compose.ui.text.input.ImeAction.Next),
+            highlight = vm.flashed == LabelField.PHONE,
             modifier = Modifier.fillMaxWidth().then(focusTo(LabelField.PHONE)))
         Column {
           LabeledField(
@@ -855,17 +924,27 @@ fun RegisterScreen(nav: NavController, entry: NavBackStackEntry, scan: Boolean =
               hint = "省市区 + 街道门牌，例：天河北路561号二层",
               singleLine = false,
               minLines = 2,
+              keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Next),
+              highlight = vm.flashed == LabelField.ADDRESS,
               modifier = Modifier.fillMaxWidth().then(focusTo(LabelField.ADDRESS)))
           AddressBookHint(vm)
         }
-        LabeledField(vm.remark, { vm.remark = it }, label = "备注", optional = true, hint = "如：放门卫、到了打电话", modifier = Modifier.fillMaxWidth().then(focusTo(LabelField.REMARK)))
+        LabeledField(
+            vm.remark,
+            { vm.remark = it },
+            label = "备注",
+            optional = true,
+            hint = "如：放门卫、到了打电话",
+            keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            highlight = vm.flashed == LabelField.REMARK,
+            modifier = Modifier.fillMaxWidth().then(focusTo(LabelField.REMARK)))
       }
       val (txt, color) =
           when {
             vm.point == null && vm.address.isBlank() -> "填写地址后自动定位" to MiuixTheme.colorScheme.onSurfaceVariantSummary
-            vm.point == null -> "未定位（点右侧按钮定位或地图选点）" to Red
-            vm.reliable -> "已定位" to Green
-            else -> "定位可能不准" to Amber
+            vm.point == null -> "未定位（点右侧按钮定位或地图选点）" to toneInk(Tone.DANGER)
+            vm.reliable -> "已定位" to toneInk(Tone.OK)
+            else -> "定位可能不准" to toneInk(Tone.WARN)
           }
       BasicComponent(
           title = txt,
@@ -886,28 +965,10 @@ fun RegisterScreen(nav: NavController, entry: NavBackStackEntry, scan: Boolean =
           onSelectedIndexChange = { vm.date = days[it] })
     }
 
-    val issues = vm.precheck
-    if (issues.isNotEmpty()) {
-      section("保存前核对", padded = true) {
-        issues.forEach { i ->
-          Row(Modifier.padding(vertical = 3.dp)) {
-            Text(
-                "●",
-                color = when (i.level) {
-                  Level.ERROR -> Red
-                  Level.WARN -> Amber
-                  Level.INFO -> MiuixTheme.colorScheme.onSurfaceVariantSummary
-                },
-                fontSize = 11.sp,
-                modifier = Modifier.padding(top = 3.dp, end = 6.dp))
-            Text(i.text, fontSize = 14.sp)
-          }
-        }
-      }
-    }
+    if (!confirming) precheckSection(vm)
 
     if (!confirming) vm.photoPath?.let { path ->
-      section("面单照片", padded = true) {
+      section("面单照片", key = "photo", padded = true, animate = true) {
         rememberPhoto(path, 1080)?.let {
           Image(it, "面单照片", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(12.dp)))
         }
@@ -989,13 +1050,82 @@ fun RegisterScreen(nav: NavController, entry: NavBackStackEntry, scan: Boolean =
                   safe.back()
                 },
                 modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.textButtonColors(textColor = Red))
+                colors = ButtonDefaults.textButtonColors(textColor = toneInk(Tone.DANGER)))
           }
         }
       }
 }
 
 
+
+/** 「保存前核对」：连续扫码页的核对原因 + 预核对发现的问题，错误在前 */
+private fun androidx.compose.foundation.lazy.LazyListScope.precheckSection(vm: RegisterViewModel) {
+  val issues = vm.precheck.sortedBy { it.level.ordinal }
+  val reason = vm.reviewReason?.takeUnless { it.endsWith("保存") }
+  if (issues.isEmpty() && reason == null) return
+  section("保存前核对", key = "precheck", padded = true, animate = true) {
+    if (reason != null) IssueLine(Level.WARN, "扫码时发现：$reason")
+    issues.forEach { IssueLine(it.level, it.text) }
+  }
+}
+
+@Composable
+private fun IssueLine(level: Level, text: String) {
+  Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+    val (label, t) =
+        when (level) {
+          Level.ERROR -> "错误" to Tone.DANGER
+          Level.WARN -> "注意" to Tone.WARN
+          Level.INFO -> "提示" to Tone.INFO
+        }
+    // 文字标出严重程度，不只靠颜色（色弱、强光下也分得清）
+    Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = toneInk(t), modifier = Modifier.padding(top = 2.dp, end = 8.dp))
+    Text(text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+  }
+}
+
+/** 保存按钮上方的提醒：为什么要核对（第一条问题）、地址已按常送地址纠正（可撤销） */
+@Composable
+private fun SaveNotices(vm: RegisterViewModel, confirming: Boolean) {
+  val issues = vm.precheck.filter { it.level != Level.INFO }.sortedBy { it.level.ordinal }
+  val reason = vm.reviewReason?.takeUnless { it.endsWith("保存") }
+  val first = reason ?: issues.firstOrNull()?.text
+  val total = issues.size + (if (reason != null) 1 else 0)
+  val danger = issues.any { it.level == Level.ERROR }
+  val fixed = vm.addressFixedFrom
+  Column(Modifier.fillMaxWidth().animateContentSize(Motion.standard())) {
+    if (first != null && vm.busy == null) {
+      val t = if (danger) Tone.DANGER else Tone.WARN
+      Row(
+          Modifier.fillMaxWidth().padding(bottom = 8.dp).tonePanel(t, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically) {
+            CIcon(Ic.Exception, null, size = 18.dp, tint = toneInk(t), accent = toneInk(t))
+            Text(
+                first + if (total > 1) "（共 $total 条，见${if (confirming) "照片下方" else "页面下方"}）" else "",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = tonePanelColors(t).fg,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 8.dp).weight(1f))
+          }
+    }
+    if (fixed != null) {
+      Row(
+          Modifier.fillMaxWidth().padding(bottom = 8.dp).tonePanel(Tone.OK, RoundedCornerShape(12.dp)).padding(start = 12.dp, end = 4.dp),
+          verticalAlignment = Alignment.CenterVertically) {
+            CIcon(Ic.Check, null, size = 18.dp, tint = toneInk(Tone.OK), strokeWidth = 2.6f)
+            Text(
+                "地址已按常送地址纠正",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = tonePanelColors(Tone.OK).fg,
+                modifier = Modifier.padding(start = 8.dp).weight(1f))
+            TextButton(text = "撤销", onClick = vm::undoAddressFix, modifier = Modifier.heightIn(min = 48.dp))
+          }
+    }
+  }
+}
 
 /** 地址输入框下方：按常送地址库纠正了什么 / 有没有很像的地址 */
 @Composable
@@ -1017,7 +1147,7 @@ private fun AddressBookHint(vm: RegisterViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                   CIcon(Ic.Check, null, size = 18.dp, tint = toneInk(Tone.OK), strokeWidth = 2.6f)
                   Text(" 已按常送地址纠正", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = toneInk(Tone.OK), modifier = Modifier.weight(1f))
-                  Text("撤销", fontSize = 14.sp, color = MiuixTheme.colorScheme.primary, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.undoAddressFix() }.padding(horizontal = 8.dp, vertical = 4.dp))
+                  Text("撤销", fontSize = 14.sp, color = MiuixTheme.colorScheme.primary, modifier = Modifier.touchTarget().clip(RoundedCornerShape(8.dp)).clickable { vm.undoAddressFix() }.padding(horizontal = 10.dp, vertical = 8.dp))
                 }
                 Text("原识别：$fixed", fontSize = 13.sp, color = inkSoft())
               } else if (match != null) {
@@ -1027,8 +1157,8 @@ private fun AddressBookHint(vm: RegisterViewModel) {
                     color = if (glass) toneInk(Tone.INFO) else tonePanelColors(Tone.INFO).fg)
                 Text(match.address, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                  PrimaryButton("用这个地址", onClick = vm::acceptAddressMatch, modifier = Modifier.weight(1f), height = 40.dp)
-                  SecondaryButton("不是", onClick = vm::dismissAddressMatch, modifier = Modifier.width(88.dp), height = 40.dp)
+                  PrimaryButton("用这个地址", onClick = vm::acceptAddressMatch, modifier = Modifier.weight(1f), height = 48.dp)
+                  SecondaryButton("不是", onClick = vm::dismissAddressMatch, modifier = Modifier.width(88.dp), height = 48.dp)
                 }
               }
             }

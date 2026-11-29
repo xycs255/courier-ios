@@ -12,7 +12,7 @@ class ReportTest {
       listOf(
           Parcel(id = 1, waybillNo = "SF1", name = "张三", phone = "13812345678", address = "天河北路561号", deliveryDate = d, lat = 23.14, lng = 113.33, seq = 1),
           Parcel(id = 2, waybillNo = "SF2", name = "李四", phone = "13900001111", address = "天河北路561号", deliveryDate = d, lat = 23.14, lng = 113.33, seq = 1, remark = "放门卫"),
-          Parcel(id = 3, waybillNo = "SF3", name = "王五", address = "东风西路197号", deliveryDate = d, lat = 23.13, lng = 113.26, seq = 2, exception = "收件人拒收"),
+          Parcel(id = 3, waybillNo = "SF3", name = "王五", address = "中山五路88号", deliveryDate = d, lat = 23.13, lng = 113.26, seq = 2, exception = "收件人拒收"),
           Parcel(id = 4, waybillNo = "SF4", name = "赵六", address = "北京路1号", deliveryDate = d, lat = 23.12, lng = 113.27, delivered = true, deliveredAt = 1_000),
           Parcel(id = 5, waybillNo = "SF5", name = "孙七", address = "某小区, \"A\"座", deliveryDate = d),
       )

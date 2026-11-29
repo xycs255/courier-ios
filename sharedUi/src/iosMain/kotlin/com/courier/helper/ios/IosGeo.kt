@@ -63,6 +63,8 @@ internal class IosGeo(private val bridge: AmapBridge) : GeoServices {
         }
       }
 
+  override suspend fun searchPlaces(keyword: String, city: String) = searchPoi(keyword, city)
+
   override suspend fun locate(address: String, city: String): GeocodeResult =
       try {
         smartLocate(address, city, { a, c -> geocode(a, c) }, { k, c -> searchPoi(k, c) })

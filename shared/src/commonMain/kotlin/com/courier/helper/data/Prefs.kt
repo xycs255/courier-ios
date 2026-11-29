@@ -16,6 +16,16 @@ class Prefs(private val sp: KeyValueStore, private val buildAmapKey: String = ""
     get() = sp.getString("ignoredUpdateKey", "") ?: ""
     set(v) = sp.edit { putString("ignoredUpdateKey", v) }
 
+  /** 上次用的签收方式（签收页默认选中它） */
+  var lastSignType: String
+    get() = sp.getString("lastSignType", "") ?: ""
+    set(v) = sp.edit { putString("lastSignType", v) }
+
+  /** 网点查询：最近查过的网点代码（新的在前，最多 12 个） */
+  var outletRecent: List<String>
+    get() = (sp.getString("outletRecent", "") ?: "").split(',').filter { it.isNotBlank() }
+    set(v) = sp.edit { putString("outletRecent", v.distinct().take(12).joinToString(",")) }
+
   /** 新手引导看完（或跳过）了 */
   var onboardingDone: Boolean
     get() = sp.getBoolean("onboardingDone", false)

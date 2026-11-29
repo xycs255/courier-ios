@@ -16,7 +16,12 @@ val Amber = Color(0xFFE08A00)
 val Red = Color(0xFFE5484D)
 
 /** 浅色：说明小字加深到对比度 ≥ 4.5（样稿 ㉗） */
-private val LightColors = lightColorScheme().copy(onSurfaceVariantSummary = Color(0xFF6B7280))
+private val LightColors =
+    lightColorScheme().copy(
+        onSurfaceVariantSummary = Color(0xFF6B7280),
+        // 分组小标题（SmallTitle）：默认 #8C93B0 在白底上只有 3:1，加深到 ≥ 4.5:1
+        onBackgroundVariant = Color(0xFF5F6B85),
+    )
 
 /** 户外高对比：纯白底、纯黑字、次要文字也 ≥ 7:1、主色加深 */
 private val OutdoorColors =
@@ -28,6 +33,7 @@ private val OutdoorColors =
         onSurface = Color.Black,
         onSurfaceSecondary = Color(0xFF2B2F36),
         onSurfaceVariantSummary = Color(0xFF3D424A),
+        onBackgroundVariant = Color(0xFF2B2F36),
         onSurfaceVariantActions = Color(0xFF2B2F36),
         onSurfaceContainer = Color.Black,
         onSurfaceContainerVariant = Color(0xFF2B2F36),

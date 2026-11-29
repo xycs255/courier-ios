@@ -501,7 +501,7 @@ private fun WelcomeArt() {
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Text("明天 · 6 件", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF16181D))
           Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Color(0xFFE3E6EB))) { Box(Modifier.fillMaxWidth(0.3f).height(5.dp).background(Color(0xFF22A06B))) }
-          listOf("天河北路561号", "东风西路197号", "人民北路86号", "文德路52号").forEachIndexed { i, a ->
+          listOf("天河北路561号", "中山五路88号", "人民北路86号", "文德路52号").forEachIndexed { i, a ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(if (i == 0) Color(0xFFEEF4FF) else Color(0xFFF4F5F7)).padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -540,9 +540,9 @@ private fun ScanArt() {
           }
         }
     Box(Modifier.align(Alignment.Center).size(250.dp).border(3.dp, Color(0xFF3DDC84), RoundedCornerShape(22.dp)))
-    FloatChip("收件人 陈小梅", null, ObBlue, Modifier.align(Alignment.TopEnd).padding(top = 70.dp))
-    FloatChip("电话 138****0125", null, ObBlue, Modifier.align(Alignment.CenterStart).padding(top = 40.dp))
-    FloatChip("地址 东风西路197号", null, ObGreen, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
+    FloatChip("收件人 林小芳", null, ObBlue, Modifier.align(Alignment.TopEnd).padding(top = 70.dp))
+    FloatChip("电话 138****6688", null, ObBlue, Modifier.align(Alignment.CenterStart).padding(top = 40.dp))
+    FloatChip("地址 中山五路88号", null, ObGreen, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
   }
 }
 

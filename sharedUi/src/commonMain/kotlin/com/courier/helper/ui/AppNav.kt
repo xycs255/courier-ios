@@ -113,6 +113,14 @@ fun AppNav(
       val page = runCatching { SettingsPage.valueOf(it.str("page").orEmpty()) }.getOrDefault(SettingsPage.DELIVERY)
       SettingsScreen(nav, page)
     }
+    composable(Routes.OUTLETS, arguments = listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { OutletHomeScreen(nav, it.str("q").orEmpty()) }
+    composable(Routes.OUTLET, arguments = listOf(navArgument("code") { type = NavType.StringType })) { OutletDetailScreen(nav, it.str("code").orEmpty()) }
+    composable(Routes.OUTLET_GROUPS, arguments = listOf(navArgument("field") { type = NavType.StringType })) { OutletGroupsScreen(nav, it.str("field").orEmpty()) }
+    composable(
+        Routes.OUTLET_LIST,
+        arguments = listOf(navArgument("field") { type = NavType.StringType }, navArgument("value") { type = NavType.StringType })) {
+          OutletListScreen(nav, it.str("field").orEmpty(), it.str("value").orEmpty())
+        }
     extra(nav)
   }
 }
