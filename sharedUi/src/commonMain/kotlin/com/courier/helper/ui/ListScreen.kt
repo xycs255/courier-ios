@@ -384,6 +384,14 @@ fun ListScreen(
                             v.hint?.let { WeatherHintChip(it, onClick = { showWeather = true }) }
                           }
                     }
+                    // 天气没取到（仅 iOS 打开）：把原因亮出来，不然只看到「没有天气」，分不清是 Key、网络还是定位
+                    val wxErr = app.weather.error
+                    if (wx == null && app.weather.showFailureOnHome && wxErr != null && !app.weather.loading && ui.weather && app.prefs.amapKey.isNotBlank() && !searching) {
+                      WeatherErrorChip(
+                          wxErr,
+                          onClick = { scope.launch { app.weather.refresh(force = true) } },
+                          modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp))
+                    }
                   }
             }
           }

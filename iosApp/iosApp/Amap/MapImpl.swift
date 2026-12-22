@@ -55,8 +55,14 @@ private func makeLine(_ points: [KotlinDouble]) -> MAPolyline {
 
 /// 高德 3D 地图（MAMapView）接到共享代码的 AmapMap 接口上
 final class MapImpl: NSObject, AmapMap, MAMapViewDelegate {
-  private let map = MAMapView(frame: .zero)
+  /// 创建时就给一个不为 0 的大小（真正的大小稍后由 Compose 的 Auto Layout 钉死）：
+  /// 高德是 OpenGL 画的，从 0×0 的帧缓冲起步，和排版抢时间时可能整块没画出来（黑块）
+  private let map = MAMapView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
   private var listener: AmapMapListener?
+  private var statusListener: AmapMapStatusListener?
+  /// 地图已经画出来了（收到过加载完成，或用户拖动过地图），之后设置的状态监听会立刻补发
+  private var loaded = false
+  private var foregroundObserver: NSObjectProtocol?
   /// 线的样式（渲染时按 MAPolyline 找）
   private var lines: [ObjectIdentifier: StyledLine] = [:]
 
@@ -69,6 +75,35 @@ final class MapImpl: NSObject, AmapMap, MAMapViewDelegate {
     map.showsScale = false
     map.isRotateCameraEnabled = false
     map.zoomLevel = 15
+    map.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    // 万一 GL 画面没画出来，露出来的是浅灰（跟随系统深浅色）而不是黑；只是兜底，不保证对所有情况有效
+    map.backgroundColor = .secondarySystemBackground
+    // 回到前台（从高德 App 导航回来、相机 / 定位权限弹窗、锁屏之后）请求重绘一次：OpenGL 画面可能没跟上
+    foregroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+      guard let m = self?.map, m.window != nil else { return }
+      m.setNeedsLayout()
+      m.layoutIfNeeded()
+      m.setNeedsDisplay()
+    }
+  }
+
+  deinit {
+    if let o = foregroundObserver { NotificationCenter.default.removeObserver(o) }
+  }
+
+  /// 报告加载状态（1 = 底图画出来了，2 = 高德报告失败，3 = 引擎初始化完成但底图还没出来）。只在状态变化时回调；失败之后又加载成功会再报一次 1
+  private func report(_ state: Int32, _ message: String?) {
+    if state == 1 {
+      if loaded { return }
+      loaded = true
+    }
+    statusListener?.onStatus(state: state, message: message)
+  }
+
+  func setStatusListener(listener: AmapMapStatusListener?) -> Bool {
+    statusListener = listener
+    if loaded { listener?.onStatus(state: 1, message: nil) }
+    return true
   }
 
   func setNight(night: Bool) {
@@ -144,6 +179,13 @@ final class MapImpl: NSObject, AmapMap, MAMapViewDelegate {
 
   func destroy() {
     listener = nil
+    statusListener = nil
+    if let o = foregroundObserver {
+      NotificationCenter.default.removeObserver(o)
+      foregroundObserver = nil
+    }
+    // 页面销毁前关掉定位蓝点（高德文档建议），否则定位会一直开着
+    map.showsUserLocation = false
     map.delegate = nil
     map.removeAnnotations(map.annotations)
     map.removeOverlays(map.overlays)
@@ -186,7 +228,27 @@ final class MapImpl: NSObject, AmapMap, MAMapViewDelegate {
   }
 
   func mapView(_ mapView: MAMapView!, regionWillChangeAnimated animated: Bool, wasUserAction: Bool) {
-    if wasUserAction { listener?.onTouch() }
+    if wasUserAction {
+      // 用户拖动 / 缩放过地图，说明他看得见：即使高德没发加载完成，也算画出来了
+      report(1, nil)
+      listener?.onTouch()
+    }
+  }
+
+  // 加载状态：地图初始化完成 / 底图加载完成 / 加载失败（高德的代理方法，名字和签名对不上时只是收不到回调，共享代码自己有看门狗兜底）
+  func mapInitComplete(_ mapView: MAMapView!) {
+    // 引擎起来了，但底图不一定画出来（黑屏时多半就是这种）：只报 3，不算「加载完成」，由共享代码的看门狗判断
+    report(3, nil)
+  }
+
+  func mapViewDidFinishLoadingMap(_ mapView: MAMapView!) {
+    report(1, nil)
+  }
+
+  func mapViewDidFailLoadingMap(_ mapView: MAMapView!, withError error: Error!) {
+    let e = error as NSError?
+    let text = e.map { "错误 \($0.code)：\($0.localizedDescription)" }
+    report(2, text)
   }
 
   func mapViewRegionChanged(_ mapView: MAMapView!) {

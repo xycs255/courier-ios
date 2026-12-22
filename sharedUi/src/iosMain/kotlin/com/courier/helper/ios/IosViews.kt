@@ -2,7 +2,6 @@ package com.courier.helper.ios
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -10,7 +9,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.viewinterop.UIKitView
 import com.courier.helper.data.RestoreResult
 import com.courier.helper.data.exportZipBytes
 import com.courier.helper.data.nowMillis
@@ -21,7 +19,6 @@ import com.courier.helper.ui.MapController
 import com.courier.helper.ui.Permission
 import com.courier.helper.ui.PermissionState
 import com.courier.helper.ui.PlatformViews
-import com.courier.helper.ui.isDark
 import com.courier.helper.ui.onMain
 import com.courier.helper.ui.present
 import com.courier.helper.ui.services
@@ -199,21 +196,9 @@ class IosPlatformViews(private val amap: AmapBridge) : PlatformViews {
     }
   }
 
+  /** 地图和它的加载失败兜底见 [IosMapHost] */
   @Composable
-  override fun Map(modifier: Modifier, onRelease: () -> Unit, onReady: (MapController) -> Unit) {
-    val map = remember { amap.createMap() }
-    val release by rememberUpdatedState(onRelease)
-    val dark = isDark()
-    LaunchedEffect(dark) { map.setNight(dark) }
-    DisposableEffect(map) {
-      onReady(IosMapController(map))
-      onDispose {
-        release()
-        map.destroy()
-      }
-    }
-    UIKitView(factory = { map.view }, modifier = modifier)
-  }
+  override fun Map(modifier: Modifier, onRelease: () -> Unit, onReady: (MapController) -> Unit) = IosMapHost(amap, modifier, onRelease, onReady)
 
   @Composable
   override fun CameraPreview(

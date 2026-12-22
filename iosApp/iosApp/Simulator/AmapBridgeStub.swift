@@ -89,5 +89,8 @@ private final class StubMap: NSObject, AmapMap {
 
   func setListener(listener: AmapMapListener?) {}
 
+  /// 替代地图不报告加载状态（返回 false：共享代码不会因为「一直没收到完成」误判）
+  func setStatusListener(listener: AmapMapStatusListener?) -> Bool { false }
+
   func destroy() {}
 }

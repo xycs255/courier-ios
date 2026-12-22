@@ -75,7 +75,7 @@ class IosServices(private val amap: AmapBridge) : AppServices {
         regeo = { iosGeo.regeo(it) })
   }
 
-  override val weather: WeatherStore by lazy { WeatherStore(prefs, fetch = { fetchWeather() }) }
+  override val weather: WeatherStore by lazy { WeatherStore(prefs, fetch = { fetchWeather() }).also { it.showFailureOnHome = true } }
 
   /** 有定位权限按当前位置的区县，否则用设置里的派送城市 */
   private suspend fun fetchWeather(): com.courier.helper.logic.Weather.Report? {

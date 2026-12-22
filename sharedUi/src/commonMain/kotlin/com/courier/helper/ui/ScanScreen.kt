@@ -248,7 +248,7 @@ fun ScanScreen(nav: NavController, mode: ScanMode, date: String = "", tag: Strin
   Box(Modifier.fillMaxSize().background(Color.Black)) {
     androidx.compose.runtime.CompositionLocalProvider(LocalGlassBackdrop provides if (glass) camBackdrop else null) {
     platformViews().CameraPreview(
-        modifier = Modifier.fillMaxSize().then(if (glass) Modifier.layerBackdrop(camBackdrop) else Modifier),
+        modifier = Modifier.fillMaxSize().then(if (glass && !glassLiteMode()) Modifier.layerBackdrop(camBackdrop) else Modifier),
         scanBarcodes = mode == ScanMode.BARCODE,
         paused = done || busy,
         forGlass = glass,

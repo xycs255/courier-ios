@@ -23,7 +23,12 @@ final class AmapBridgeImpl: NSObject, AmapBridge {
 
   // MARK: - 隐私和 Key
 
+  /// 最近一次给高德的隐私同意和 Key（createMap 前再确认一遍，见 createMap）
+  private var privacyAgreed: Bool?
+  private var apiKey: String?
+
   func updatePrivacy(agreed: Bool) {
+    privacyAgreed = agreed
     MAMapView.updatePrivacyShow(.didShow, privacyInfo: .didContain)
     MAMapView.updatePrivacyAgree(agreed ? .didAgree : .notAgree)
     AMapSearchAPI.updatePrivacyShow(.didShow, privacyInfo: .didContain)
@@ -33,6 +38,7 @@ final class AmapBridgeImpl: NSObject, AmapBridge {
   }
 
   func setApiKey(key: String) {
+    apiKey = key
     AMapServices.shared().enableHTTPS = true
     AMapServices.shared().apiKey = key
   }
@@ -235,7 +241,13 @@ final class AmapBridgeImpl: NSObject, AmapBridge {
 
   // MARK: - 地图
 
-  func createMap() -> AmapMap { MapImpl() }
+  /// 高德要求：隐私合规和 Key 都要在创建第一个 MAMapView 之前设好。正常情况下 APP 启动时（IosServices.start）已经设过，
+  /// 这里在每次建地图前把最近一次的值再设一遍（幂等），保证不管调用顺序怎样，MAMapView 创建时都是已合规、有 Key 的状态。
+  func createMap() -> AmapMap {
+    if let agreed = privacyAgreed { updatePrivacy(agreed: agreed) }
+    if let key = apiKey { setApiKey(key: key) }
+    return MapImpl()
+  }
 }
 
 /// 一次搜索：高德的结果通过代理回来

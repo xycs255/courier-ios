@@ -168,7 +168,7 @@ fun MapSheetLayout(
     val mapBackdrop = rememberLayerBackdrop()
     val sheetShape = remember { GlassShape(30.dp, 30.dp, 0.dp, 0.dp) }
     // 地图始终铺满全屏、面板盖在上面（拖动面板时不改变地图尺寸，避免真机上卡顿闪烁）
-    Box(Modifier.fillMaxSize().then(if (glass) Modifier.layerBackdrop(mapBackdrop) else Modifier)) { map() }
+    Box(Modifier.fillMaxSize().then(if (glass && !glassLiteMode()) Modifier.layerBackdrop(mapBackdrop) else Modifier)) { map() }
     androidx.compose.runtime.CompositionLocalProvider(LocalGlassBackdrop provides if (glass) mapBackdrop else null) {
     // 浮钮跟着面板顶边走：单独一层重组，拖动面板时不重组面板内容
     SheetOverlay(overlay) { with(density) { top.value.toDp() } }
@@ -233,7 +233,7 @@ private fun androidx.compose.foundation.layout.BoxScope.SideSheetLayout(
   val glass = glassMode()
   val mapBackdrop = rememberLayerBackdrop()
   val shape = RoundedCornerShape(24.dp)
-  Box(Modifier.fillMaxSize().then(if (glass) Modifier.layerBackdrop(mapBackdrop) else Modifier)) { map() }
+  Box(Modifier.fillMaxSize().then(if (glass && !glassLiteMode()) Modifier.layerBackdrop(mapBackdrop) else Modifier)) { map() }
   androidx.compose.runtime.CompositionLocalProvider(LocalGlassBackdrop provides if (glass) mapBackdrop else null) {
     // 浮钮等：放在侧栏右边的地图上；「面板顶边」取屏幕底部，浮钮落在右下角
     Box(Modifier.fillMaxSize().padding(start = SideSheetWidth + 16.dp)) { overlay(height - 16.dp) }

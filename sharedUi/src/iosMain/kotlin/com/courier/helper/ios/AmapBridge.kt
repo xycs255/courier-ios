@@ -106,8 +106,29 @@ interface AmapMap {
   /** 地图事件 */
   fun setListener(listener: AmapMapListener?)
 
+  /**
+   * 地图加载状态：地图报告「加载完成 / 失败」时回调 [listener]（主线程）。
+   * 返回 true 表示这张地图会报告状态（真机的高德地图）；返回 false 表示不会（模拟器的替代地图），
+   * 共享代码此时不会因为「一直没收到完成」而误判。
+   */
+  fun setStatusListener(listener: AmapMapStatusListener?): Boolean
+
   /** 页面离开：释放地图 */
   fun destroy()
+}
+
+/**
+ * 地图加载状态：[LOADED] 底图画出来了（高德 mapViewDidFinishLoadingMap，或用户动过地图）、[FAILED] 高德报告加载失败、
+ * [INIT] 引擎初始化完成（高德 mapInitComplete，比底图出来得早：只说明引擎起来了，不说明画面不是黑的）
+ */
+interface AmapMapStatusListener {
+  fun onStatus(state: Int, message: String?)
+
+  companion object {
+    const val LOADED = 1
+    const val FAILED = 2
+    const val INIT = 3
+  }
 }
 
 interface AmapOverlay {

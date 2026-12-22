@@ -4,7 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.courier.helper.logic.Weather
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -27,6 +30,8 @@ class WeatherStore(
     var fetch: suspend () -> Weather.Report?,
     /** 自动刷新；单元测试里不联网 */
     var auto: Boolean = true,
+    /** 一次刷新最长等多久（测试时缩短） */
+    private val timeoutMs: Long = FETCH_TIMEOUT_MS,
 ) {
   /** 最近一次结果（可能过期，显示前用 [Weather.fresh] 判断） */
   var report by mutableStateOf(load())
@@ -35,6 +40,19 @@ class WeatherStore(
   /** 正在刷新（详情里的刷新按钮显示「正在刷新」） */
   var loading by mutableStateOf(false)
     private set
+
+  /**
+   * 最近一次刷新失败的原因（给人看的一句话）；成功清空。
+   * 以前失败被整个吞掉，首页上没有任何提示：用户只看到「没有天气」，分不清是 Key、定位、网络还是别的。
+   */
+  var error by mutableStateOf<String?>(null)
+    private set
+
+  /**
+   * 首页要不要把失败原因亮出来（[error] 非空时在首页给一个可点重试的提示）。
+   * 默认关：安卓没取到天气时首页保持原样；iOS 的服务打开它（iOS 上天气没取到是最常见的「动画不显示」原因）。
+   */
+  var showFailureOnHome: Boolean = false
 
   private val lock = Mutex()
 
@@ -51,7 +69,26 @@ class WeatherStore(
     if (!lock.tryLock()) return
     try {
       loading = true
-      val r = runCatching { fetch() }.getOrNull() ?: return
+      // 外面再套一层超时：平台那边的查询挂住（高德回调一直不来）时，锁和「正在刷新」也会放开，下次还能再试。
+      // 安卓自己的查询有 20 秒超时，比这里短，所以安卓的行为不变
+      val r =
+          try {
+            withTimeoutOrNull(timeoutMs) { fetch() ?: throw NoPlaceException() }
+          } catch (e: TimeoutCancellationException) {
+            // 平台里自己的超时（安卓高德查询 20 秒）也是 CancellationException，但不是本协程被取消：当作失败记下原因
+            error = TIMEOUT_MSG
+            return
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            error = describe(e)
+            return
+          }
+      if (r == null) {
+        error = TIMEOUT_MSG
+        return
+      }
+      error = null
       report = r
       save(r)
     } finally {
@@ -66,7 +103,20 @@ class WeatherStore(
     prefs.weatherCache = r?.let(::toJson).orEmpty()
   }
 
+  /** 没拿到查询的城市：没给定位权限、设置里也没填派送城市 */
+  private class NoPlaceException : Exception(NO_PLACE)
+
   companion object {
+    /** 一次刷新最长等多久 */
+    const val FETCH_TIMEOUT_MS = 30_000L
+
+    const val TIMEOUT_MSG = "查询超时，请检查网络（iPhone：设置 → 蜂窝网络 里要允许派件助手使用）"
+
+    const val NO_PLACE = "没有可查的城市：请允许定位，或在设置里填派送城市"
+
+    /** 失败原因的文案（高德的错误本来就带中文说明，其余给一句通用的） */
+    internal fun describe(e: Throwable): String = e.message?.takeIf { it.isNotBlank() } ?: "天气没取到，请检查网络和高德 Key"
+
     private val json = Json { ignoreUnknownKeys = true }
 
     fun toJson(r: Weather.Report): String =

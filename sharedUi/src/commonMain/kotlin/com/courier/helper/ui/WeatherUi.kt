@@ -120,6 +120,19 @@ fun WeatherHintChip(h: Weather.Hint, onClick: () -> Unit, modifier: Modifier = M
       }
 }
 
+/** 天气没取到时首页上的提示（只在 [com.courier.helper.data.WeatherStore.showFailureOnHome] 打开时用）：说原因，点一下重试 */
+@Composable
+fun WeatherErrorChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+  val c = tonePanelColors(Tone.WARN)
+  Text(
+      "天气没取到：$text　点这里重试",
+      fontSize = 13.sp,
+      color = c.fg,
+      maxLines = 3,
+      overflow = TextOverflow.Ellipsis,
+      modifier = modifier.clip(RoundedCornerShape(16.dp)).background(c.bg).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp))
+}
+
 private val WEEK = mapOf(
     DayOfWeek.MONDAY to "周一", DayOfWeek.TUESDAY to "周二", DayOfWeek.WEDNESDAY to "周三", DayOfWeek.THURSDAY to "周四",
     DayOfWeek.FRIDAY to "周五", DayOfWeek.SATURDAY to "周六", DayOfWeek.SUNDAY to "周日")
@@ -148,6 +161,8 @@ fun WeatherSheet(show: Boolean, report: Weather.Report?, view: Weather.View?, da
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
       if (report == null) {
         Text("还没有天气数据：需要先填高德 Key，并允许定位或在设置里填派送城市。", fontSize = 15.sp, color = soft)
+        // 上一次刷新失败的原因（Key 不对、没网、没城市……），不用再猜
+        app.weather.error?.let { Text("上次刷新失败：$it", fontSize = 14.sp, color = tonePanelColors(Tone.WARN).fg, modifier = Modifier.padding(top = 8.dp)) }
         return@Column
       }
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -160,6 +175,8 @@ fun WeatherSheet(show: Boolean, report: Weather.Report?, view: Weather.View?, da
             color = soft,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { scope.launch { app.weather.refresh(force = true) } }.padding(horizontal = 6.dp, vertical = 4.dp))
       }
+      // 有旧数据但刷新失败了：提示一下，不然「刷新」点了没反应
+      app.weather.error?.let { Text("刷新失败：$it", fontSize = 13.sp, color = tonePanelColors(Tone.WARN).fg, modifier = Modifier.padding(top = 6.dp)) }
       val live = report.live
       val today = report.days.firstOrNull { it.date == Dates.day(0) }
       if (live != null || today != null) {
