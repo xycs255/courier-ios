@@ -1,12 +1,15 @@
 # 编 iOS 未签名安装包（.ipa，Release），放到 Releases 的「iOS 测试包」里。
 # 用自己的 Apple ID 签名后安装（免费账号 7 天有效），步骤见 docs/ios-install.md。
-# 手动触发（Actions → iOS 测试包 → Run workflow），或推送 ios-v 开头的标签。
+# 手动触发（Actions → iOS 测试包 → Run workflow），或推送 ios-v 开头的标签，或改了 iosApp/project.yml（版本号）推到 main。
 name: iOS 测试包
 
 on:
   workflow_dispatch:
   push:
     tags: ["ios-v*"]
+    # 改了 iOS 版本号（iosApp/project.yml）并推到 main 时也自动编一个包，不用手动点
+    branches: [main]
+    paths: ["iosApp/project.yml"]
 
 permissions:
   contents: write
